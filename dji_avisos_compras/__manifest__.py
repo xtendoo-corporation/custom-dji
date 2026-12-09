@@ -14,7 +14,7 @@
     'author': 'DJI',
     'category': 'Inventory/Purchase',
     'license': 'LGPL-3',
-    'depends': ['purchase', 'mail'],
+    'depends': ['purchase', 'purchase_stock', 'mail'],
     'external_dependencies': {'python': ['requests']},
     'data': [
         'data/parametros.xml',

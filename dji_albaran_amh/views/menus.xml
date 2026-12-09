@@ -1,0 +1,8 @@
+<?xml version="1.0" encoding="utf-8"?>
+<odoo>
+    <menuitem id="menu_dji_amh" name="AMH" parent="stock.menu_stock_config_settings" sequence="90"/>
+    <menuitem id="menu_dji_amh_tarifa" name="Tarifa AMH" parent="menu_dji_amh" action="action_dji_amh_articulo" sequence="10"/>
+    <menuitem id="menu_dji_amh_equivalencias" name="Equivalencias AMH" parent="menu_dji_amh" action="action_product_amh" sequence="20"/>
+    <menuitem id="menu_dji_amh_importar_tarifa" name="Importar tarifa AMH" parent="menu_dji_amh" action="action_dji_amh_importar_tarifa" sequence="30" groups="stock.group_stock_manager"/>
+    <menuitem id="menu_dji_amh_importar_equivalencias" name="Importar equivalencias" parent="menu_dji_amh" action="action_dji_amh_importar_equivalencias" sequence="40" groups="stock.group_stock_manager"/>
+</odoo>

@@ -1,0 +1,40 @@
+<?xml version="1.0" encoding="utf-8"?>
+<odoo>
+    <record id="product_template_form_amh" model="ir.ui.view">
+        <field name="name">product.template.form.amh</field>
+        <field name="model">product.template</field>
+        <field name="inherit_id" ref="product.product_template_form_view"/>
+        <field name="arch" type="xml">
+            <xpath expr="//notebook" position="inside">
+                <page string="AMH" name="dji_amh">
+                    <group>
+                        <group>
+                            <field name="dji_amh_articulo_id" options="{'no_create': True}"/>
+                            <field name="dji_amh_factor" invisible="not dji_amh_articulo_id"/>
+                            <field name="dji_amh_precio_base" invisible="not dji_amh_articulo_id"/>
+                        </group>
+                        <group invisible="not dji_amh_articulo_id">
+                            <field name="dji_amh_precio"/>
+                            <field name="dji_amh_revisar"/>
+                            <field name="dji_amh_nota"/>
+                            <field name="dji_amh_descatalogado" invisible="not dji_amh_descatalogado"/>
+                        </group>
+                    </group>
+                </page>
+            </xpath>
+        </field>
+    </record>
+
+    <record id="product_template_search_amh" model="ir.ui.view">
+        <field name="name">product.template.search.amh</field>
+        <field name="model">product.template</field>
+        <field name="inherit_id" ref="product.product_template_search_view"/>
+        <field name="arch" type="xml">
+            <xpath expr="//filter[1]" position="before">
+                <filter name="dji_amh_por_revisar" string="AMH por revisar" domain="[('dji_amh_revisar', '=', True)]"/>
+                <filter name="dji_amh_descatalogados" string="AMH descatalogado" domain="[('dji_amh_articulo_id.active', '=', False)]"/>
+                <separator/>
+            </xpath>
+        </field>
+    </record>
+</odoo>

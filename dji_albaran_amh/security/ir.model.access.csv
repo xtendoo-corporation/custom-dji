@@ -1,0 +1,7 @@
+id,name,model_id:id,group_id:id,perm_read,perm_write,perm_create,perm_unlink
+access_dji_amh_articulo_user,dji.amh.articulo usuario,model_dji_amh_articulo,base.group_user,1,0,0,0
+access_dji_amh_articulo_stock,dji.amh.articulo inventario,model_dji_amh_articulo,stock.group_stock_manager,1,1,1,1
+access_dji_albaran_amh_wizard,dji.albaran.amh.wizard,model_dji_albaran_amh_wizard,base.group_user,1,1,1,1
+access_dji_albaran_amh_wizard_linea,dji.albaran.amh.wizard.linea,model_dji_albaran_amh_wizard_linea,base.group_user,1,1,1,1
+access_dji_amh_importar_tarifa,dji.amh.importar.tarifa,model_dji_amh_importar_tarifa,stock.group_stock_manager,1,1,1,1
+access_dji_amh_importar_equivalencias,dji.amh.importar.equivalencias,model_dji_amh_importar_equivalencias,stock.group_stock_manager,1,1,1,1

@@ -1,0 +1,38 @@
+<?xml version="1.0" encoding="utf-8"?>
+<odoo>
+    <record id="view_dji_albaran_amh_wizard_form" model="ir.ui.view">
+        <field name="name">dji.albaran.amh.wizard.form</field>
+        <field name="model">dji.albaran.amh.wizard</field>
+        <field name="arch" type="xml">
+            <form string="Albarán AMH">
+                <div class="mb-2"><field name="resumen" nolabel="1"/></div>
+                <div class="text-muted mb-2">
+                    Marca los artículos en los que quieres el precio de la tarifa AMH. Los que no marques salen con el precio del albarán.
+                    El código AMH se pone siempre que el artículo tenga equivalencia.
+                </div>
+                <field name="linea_ids" nolabel="1">
+                    <list editable="bottom" create="false" delete="false"
+                          decoration-muted="not codigo_amh" decoration-warning="revisar" decoration-danger="descatalogado">
+                        <field name="codigo_dji"/>
+                        <field name="product_id"/>
+                        <field name="codigo_amh"/>
+                        <field name="descripcion_amh" optional="show"/>
+                        <field name="precio_albaran"/>
+                        <field name="precio_amh" invisible="not codigo_amh"/>
+                        <field name="diferencia" invisible="not codigo_amh"
+                               decoration-success="diferencia &lt; -0.004" decoration-danger="diferencia &gt; 0.004"/>
+                        <field name="aplicar" widget="boolean_toggle" readonly="not codigo_amh"/>
+                        <field name="revisar" optional="hide"/>
+                        <field name="descatalogado" optional="hide"/>
+                    </list>
+                </field>
+                <footer>
+                    <button name="accion_imprimir" type="object" string="Imprimir albarán AMH" class="btn-primary"/>
+                    <button name="accion_marcar_todas" type="object" string="Aplicar todos los precios AMH"/>
+                    <button name="accion_desmarcar_todas" type="object" string="Ninguno"/>
+                    <button special="cancel" string="Cancelar"/>
+                </footer>
+            </form>
+        </field>
+    </record>
+</odoo>

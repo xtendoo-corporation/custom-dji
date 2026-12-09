@@ -1,0 +1,13 @@
+<?xml version="1.0" encoding="utf-8"?>
+<odoo>
+    <record id="view_partner_form_amh" model="ir.ui.view">
+        <field name="name">res.partner.form.amh</field>
+        <field name="model">res.partner</field>
+        <field name="inherit_id" ref="dji_albaran.view_partner_form_albaran_dji"/>
+        <field name="arch" type="xml">
+            <field name="dji_albaran_sin_precios" position="after">
+                <field name="dji_amh_cliente"/>
+            </field>
+        </field>
+    </record>
+</odoo>

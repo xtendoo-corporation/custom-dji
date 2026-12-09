@@ -1,0 +1,15 @@
+<?xml version="1.0" encoding="utf-8"?>
+<odoo>
+    <record id="view_picking_form_amh" model="ir.ui.view">
+        <field name="name">stock.picking.form.amh</field>
+        <field name="model">stock.picking</field>
+        <field name="inherit_id" ref="stock.view_picking_form"/>
+        <field name="arch" type="xml">
+            <xpath expr="//header" position="inside">
+                <field name="dji_amh_visible" invisible="1"/>
+                <button name="dji_amh_abrir_asistente" type="object" string="Albarán AMH"
+                        icon="fa-exchange" invisible="not dji_amh_visible"/>
+            </xpath>
+        </field>
+    </record>
+</odoo>

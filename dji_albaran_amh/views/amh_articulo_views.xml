@@ -1,0 +1,112 @@
+<?xml version="1.0" encoding="utf-8"?>
+<odoo>
+    <record id="view_dji_amh_articulo_list" model="ir.ui.view">
+        <field name="name">dji.amh.articulo.list</field>
+        <field name="model">dji.amh.articulo</field>
+        <field name="arch" type="xml">
+            <list decoration-muted="not active">
+                <field name="codigo"/>
+                <field name="name"/>
+                <field name="marca" optional="show"/>
+                <field name="familia" optional="hide"/>
+                <field name="ud_caja" optional="hide"/>
+                <field name="precio_ud"/>
+                <field name="unidad_facturacion"/>
+                <field name="precio_facturacion"/>
+                <field name="iva" optional="show"/>
+                <field name="fecha_tarifa" optional="hide"/>
+                <field name="active" column_invisible="True"/>
+            </list>
+        </field>
+    </record>
+
+    <record id="view_dji_amh_articulo_form" model="ir.ui.view">
+        <field name="name">dji.amh.articulo.form</field>
+        <field name="model">dji.amh.articulo</field>
+        <field name="arch" type="xml">
+            <form>
+                <sheet>
+                    <widget name="web_ribbon" title="Descatalogado" bg_color="text-bg-danger" invisible="active"/>
+                    <group>
+                        <group>
+                            <field name="codigo"/>
+                            <field name="name"/>
+                            <field name="marca"/>
+                            <field name="familia"/>
+                            <field name="active" invisible="1"/>
+                        </group>
+                        <group>
+                            <field name="ud_caja"/>
+                            <field name="precio_ud"/>
+                            <field name="unidad_facturacion"/>
+                            <field name="precio_facturacion"/>
+                            <field name="iva"/>
+                            <field name="fecha_tarifa"/>
+                        </group>
+                    </group>
+                    <field name="product_tmpl_ids" readonly="1">
+                        <list>
+                            <field name="default_code"/>
+                            <field name="name"/>
+                            <field name="dji_amh_factor"/>
+                            <field name="dji_amh_precio_base"/>
+                            <field name="dji_amh_precio"/>
+                            <field name="list_price"/>
+                        </list>
+                    </field>
+                </sheet>
+            </form>
+        </field>
+    </record>
+
+    <record id="view_dji_amh_articulo_search" model="ir.ui.view">
+        <field name="name">dji.amh.articulo.search</field>
+        <field name="model">dji.amh.articulo</field>
+        <field name="arch" type="xml">
+            <search>
+                <field name="name" filter_domain="['|', '|', ('name', 'ilike', self), ('codigo', 'ilike', self), ('marca', 'ilike', self)]"/>
+                <field name="familia"/>
+                <filter name="con_equivalencia" string="Con artículo DJI" domain="[('product_tmpl_ids', '!=', False)]"/>
+                <filter name="descatalogados" string="Descatalogados" domain="[('active', '=', False)]"/>
+                <group>
+                    <filter name="g_familia" string="Familia" context="{'group_by': 'familia'}"/>
+                </group>
+            </search>
+        </field>
+    </record>
+
+    <record id="action_dji_amh_articulo" model="ir.actions.act_window">
+        <field name="name">Tarifa AMH</field>
+        <field name="res_model">dji.amh.articulo</field>
+        <field name="view_mode">list,form</field>
+    </record>
+
+    <!-- Artículos DJI con equivalencia AMH (para revisarlas) -->
+    <record id="view_product_template_list_amh" model="ir.ui.view">
+        <field name="name">product.template.list.amh</field>
+        <field name="model">product.template</field>
+        <field name="priority">99</field>
+        <field name="arch" type="xml">
+            <list editable="bottom" create="false" decoration-warning="dji_amh_revisar" decoration-danger="dji_amh_descatalogado">
+                <field name="default_code" readonly="1"/>
+                <field name="name" readonly="1"/>
+                <field name="dji_amh_articulo_id" options="{'no_create': True}"/>
+                <field name="dji_amh_factor"/>
+                <field name="dji_amh_precio_base"/>
+                <field name="dji_amh_precio"/>
+                <field name="dji_amh_revisar"/>
+                <field name="dji_amh_descatalogado" optional="hide"/>
+                <field name="dji_amh_nota" optional="show"/>
+            </list>
+        </field>
+    </record>
+
+    <record id="action_product_amh" model="ir.actions.act_window">
+        <field name="name">Equivalencias AMH</field>
+        <field name="res_model">product.template</field>
+        <field name="view_mode">list</field>
+        <field name="view_id" ref="view_product_template_list_amh"/>
+        <field name="domain">[('dji_amh_articulo_id', '!=', False)]</field>
+        <field name="context">{'search_default_dji_amh_por_revisar': 0}</field>
+    </record>
+</odoo>

@@ -1,0 +1,61 @@
+<?xml version="1.0" encoding="utf-8"?>
+<odoo>
+    <record id="view_dji_amh_importar_tarifa_form" model="ir.ui.view">
+        <field name="name">dji.amh.importar.tarifa.form</field>
+        <field name="model">dji.amh.importar.tarifa</field>
+        <field name="arch" type="xml">
+            <form string="Importar tarifa AMH">
+                <group invisible="resultado">
+                    <field name="fichero" filename="nombre_fichero"/>
+                    <field name="nombre_fichero" invisible="1"/>
+                    <field name="fecha_tarifa"/>
+                </group>
+                <div invisible="resultado" class="text-muted">
+                    El Excel que manda AMH (hoja TARIFA COMPLETA). Se actualizan los precios, se dan de alta los nuevos
+                    y se desactivan los que ya no vienen. Las equivalencias de los artículos DJI se mantienen.
+                </div>
+                <field name="resultado" invisible="not resultado" nolabel="1"/>
+                <footer>
+                    <button name="accion_importar" type="object" string="Importar" class="btn-primary" invisible="resultado"/>
+                    <button special="cancel" string="Cerrar"/>
+                </footer>
+            </form>
+        </field>
+    </record>
+
+    <record id="action_dji_amh_importar_tarifa" model="ir.actions.act_window">
+        <field name="name">Importar tarifa AMH</field>
+        <field name="res_model">dji.amh.importar.tarifa</field>
+        <field name="view_mode">form</field>
+        <field name="target">new</field>
+    </record>
+
+    <record id="view_dji_amh_importar_equivalencias_form" model="ir.ui.view">
+        <field name="name">dji.amh.importar.equivalencias.form</field>
+        <field name="model">dji.amh.importar.equivalencias</field>
+        <field name="arch" type="xml">
+            <form string="Importar equivalencias AMH">
+                <group invisible="resultado">
+                    <field name="fichero" filename="nombre_fichero"/>
+                    <field name="nombre_fichero" invisible="1"/>
+                </group>
+                <div invisible="resultado" class="text-muted">
+                    El Excel de equivalencias (hoja Equivalencias). Importa antes la tarifa AMH.
+                    Las filas "Sin equivalencia" no cambian nada.
+                </div>
+                <field name="resultado" invisible="not resultado" nolabel="1"/>
+                <footer>
+                    <button name="accion_importar" type="object" string="Importar" class="btn-primary" invisible="resultado"/>
+                    <button special="cancel" string="Cerrar"/>
+                </footer>
+            </form>
+        </field>
+    </record>
+
+    <record id="action_dji_amh_importar_equivalencias" model="ir.actions.act_window">
+        <field name="name">Importar equivalencias AMH</field>
+        <field name="res_model">dji.amh.importar.equivalencias</field>
+        <field name="view_mode">form</field>
+        <field name="target">new</field>
+    </record>
+</odoo>

@@ -1,0 +1,12 @@
+<?xml version="1.0" encoding="utf-8"?>
+<odoo>
+    <record id="action_report_albaran_amh" model="ir.actions.report">
+        <field name="name">Albarán AMH</field>
+        <field name="model">stock.picking</field>
+        <field name="report_type">qweb-pdf</field>
+        <field name="report_name">dji_albaran_amh.report_albaran_amh</field>
+        <field name="report_file">dji_albaran_amh.report_albaran_amh</field>
+        <field name="paperformat_id" ref="dji_albaran.paperformat_albaran_dji"/>
+        <field name="print_report_name">'Albarán AMH %s - %s' % (object.dji_albaran_numero().replace('/', '_'), object.partner_id.commercial_partner_id.name or '')</field>
+    </record>
+</odoo>

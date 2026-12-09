@@ -21,9 +21,8 @@
                 <!-- Crear recepción cuando falta el albarán de entrada -->
                 <button name="action_dji_crear_recepcion" type="object"
                         string="Crear recepción"
-                        groups="stock.group_stock_user"
                         icon="fa-inbox" class="btn-secondary"
-                        invisible="state != 'purchase' or picking_ids != []"
+                        invisible="state != 'purchase' or dji_tiene_recepcion"
                         confirm="Se creará un nuevo albarán de recepción para este pedido. ¿Continuar?"/>
             </xpath>
             <xpath expr="//field[@name='partner_ref']" position="after">

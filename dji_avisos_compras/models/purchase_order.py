@@ -29,6 +29,13 @@ class PurchaseOrder(models.Model):
     dji_aviso_fecha = fields.Datetime(string='Aviso enviado el', copy=False, readonly=True)
     dji_aviso_respuesta_fecha = fields.Datetime(string='Respuesta del proveedor', copy=False, readonly=True)
     dji_aviso_recordado = fields.Boolean(string='Recordatorio enviado', copy=False, readonly=True)
+    # Evita que la vista dependa de picking_ids (Odoo 19 valida los permisos de ese campo).
+    dji_tiene_recepcion = fields.Boolean(compute='_compute_dji_tiene_recepcion')
+
+    @api.depends('picking_ids')
+    def _compute_dji_tiene_recepcion(self):
+        for order in self:
+            order.dji_tiene_recepcion = bool(order.picking_ids)
 
     # ------------------------------------------------------------
     # Llamada al webhook de Copiloto (Netlify)

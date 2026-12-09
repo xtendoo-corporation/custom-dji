@@ -1,0 +1,5 @@
+id,name,model_id:id,group_id:id,perm_read,perm_write,perm_create,perm_unlink
+access_dji_lectura_pruebas,dji.albaran.lectura pruebas,model_dji_albaran_lectura,group_lectura_albaranes_pruebas,1,1,1,0
+access_dji_lectura_linea_pruebas,dji.albaran.lectura.linea pruebas,model_dji_albaran_lectura_linea,group_lectura_albaranes_pruebas,1,1,1,1
+access_dji_lectura_lote_pruebas,dji.albaran.lectura.lote pruebas,model_dji_albaran_lectura_lote,group_lectura_albaranes_pruebas,1,1,1,1
+access_dji_lectura_subir_pruebas,dji.lectura.subir pruebas,model_dji_lectura_subir,group_lectura_albaranes_pruebas,1,1,1,1

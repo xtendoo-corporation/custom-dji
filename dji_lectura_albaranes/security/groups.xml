@@ -1,0 +1,7 @@
+<?xml version="1.0" encoding="utf-8"?>
+<odoo>
+    <record id="group_lectura_albaranes_pruebas" model="res.groups">
+        <field name="name">Lectura de albaranes (pruebas)</field>
+        <field name="comment">Acceso al módulo de lectura de albaranes de proveedor mientras está en pruebas.</field>
+    </record>
+</odoo>

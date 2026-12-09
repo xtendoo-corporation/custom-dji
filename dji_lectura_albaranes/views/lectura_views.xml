@@ -1,0 +1,114 @@
+<?xml version="1.0" encoding="utf-8"?>
+<odoo>
+    <record id="view_dji_lectura_form" model="ir.ui.view">
+        <field name="name">dji.albaran.lectura.form</field>
+        <field name="model">dji.albaran.lectura</field>
+        <field name="arch" type="xml">
+            <form string="Lectura del albarán del proveedor">
+                <header>
+                    <field name="estado" widget="statusbar" statusbar_visible="leido,revisado,aplicado"/>
+                </header>
+                <sheet>
+                    <div class="oe_title">
+                        <h1><field name="name"/></h1>
+                    </div>
+                    <div class="alert alert-warning" role="alert" invisible="not aviso_cabecera">
+                        <field name="aviso_cabecera"/>
+                    </div>
+                    <group>
+                        <group string="Documento">
+                            <field name="picking_id"/>
+                            <field name="partner_id"/>
+                            <field name="purchase_id"/>
+                            <field name="attachment_id"/>
+                            <field name="tipo_documento"/>
+                        </group>
+                        <group string="Lectura">
+                            <field name="numero_documento"/>
+                            <field name="fecha_documento"/>
+                            <field name="referencia_pedido_leida"/>
+                            <field name="numero_pedido_proveedor"/>
+                            <field name="semaforo_global" widget="badge"
+                                   decoration-success="semaforo_global == 'verde'"
+                                   decoration-warning="semaforo_global == 'amarillo'"
+                                   decoration-danger="semaforo_global == 'rojo'"/>
+                        </group>
+                    </group>
+                    <notebook>
+                        <page string="Líneas" name="lineas">
+                            <field name="line_ids">
+                                <list decoration-success="semaforo == 'verde'"
+                                      decoration-warning="semaforo == 'amarillo'"
+                                      decoration-danger="semaforo == 'rojo'">
+                                    <field name="semaforo" widget="badge"/>
+                                    <field name="codigo_proveedor"/>
+                                    <field name="descripcion_proveedor"/>
+                                    <field name="product_id"/>
+                                    <field name="cantidad_pedida"/>
+                                    <field name="uom_id" optional="show"/>
+                                    <field name="cantidad_doc"/>
+                                    <field name="uom_doc" optional="show"/>
+                                    <field name="precio_pedido_neto" optional="show"/>
+                                    <field name="precio_doc_neto" optional="show"/>
+                                    <field name="motivo"/>
+                                    <field name="aprobado_extra" optional="hide"/>
+                                </list>
+                                <form string="Línea leída">
+                                    <group>
+                                        <group>
+                                            <field name="semaforo"/>
+                                            <field name="codigo_proveedor"/>
+                                            <field name="descripcion_proveedor"/>
+                                            <field name="product_id"/>
+                                            <field name="purchase_line_id"/>
+                                            <field name="confianza"/>
+                                        </group>
+                                        <group>
+                                            <field name="cantidad_pedida"/>
+                                            <field name="cantidad_doc"/>
+                                            <field name="uom_doc"/>
+                                            <field name="envases"/>
+                                            <field name="contenido"/>
+                                            <field name="precio_pedido_neto"/>
+                                            <field name="precio_doc"/>
+                                            <field name="descuento_doc"/>
+                                            <field name="precio_doc_neto"/>
+                                        </group>
+                                    </group>
+                                    <field name="motivo"/>
+                                    <field name="aprobado_extra"/>
+                                    <field name="lote_ids">
+                                        <list editable="bottom">
+                                            <field name="nombre"/>
+                                            <field name="cantidad"/>
+                                            <field name="caducidad"/>
+                                        </list>
+                                    </field>
+                                </form>
+                            </field>
+                        </page>
+                        <page string="Respuesta de la IA" name="ia">
+                            <field name="respuesta_ia" widget="text"/>
+                        </page>
+                    </notebook>
+                </sheet>
+            </form>
+        </field>
+    </record>
+
+    <record id="view_dji_lectura_list" model="ir.ui.view">
+        <field name="name">dji.albaran.lectura.list</field>
+        <field name="model">dji.albaran.lectura</field>
+        <field name="arch" type="xml">
+            <list string="Lecturas de albaranes de proveedor">
+                <field name="create_date"/>
+                <field name="picking_id"/>
+                <field name="partner_id"/>
+                <field name="tipo_documento"/>
+                <field name="numero_documento"/>
+                <field name="estado" widget="badge"/>
+                <field name="semaforo_global" widget="badge"/>
+            </list>
+        </field>
+    </record>
+</odoo>

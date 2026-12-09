@@ -1,0 +1,14 @@
+<?xml version="1.0" encoding="utf-8"?>
+<odoo>
+    <record id="action_dji_lectura_albaranes" model="ir.actions.act_window">
+        <field name="name">Lecturas de albaranes de proveedor</field>
+        <field name="res_model">dji.albaran.lectura</field>
+        <field name="view_mode">list,form</field>
+    </record>
+    <menuitem id="menu_dji_lectura_albaranes"
+              name="Lectura de albaranes (pruebas)"
+              parent="purchase.menu_procurement_management"
+              action="action_dji_lectura_albaranes"
+              sequence="90"
+              groups="dji_lectura_albaranes.group_lectura_albaranes_pruebas"/>
+</odoo>

@@ -1,0 +1,16 @@
+<?xml version="1.0" encoding="utf-8"?>
+<odoo noupdate="1">
+    <!-- La clave de la API de Anthropic NO va aquí: se crea a mano en Ajustes > Técnico > Parámetros del sistema. -->
+    <record id="param_dji_lectura_modelo" model="ir.config_parameter">
+        <field name="key">dji_lectura_albaranes.modelo</field>
+        <field name="value">claude-sonnet-5-5</field>
+    </record>
+    <record id="param_dji_lectura_tolerancia_peso" model="ir.config_parameter">
+        <field name="key">dji_lectura_albaranes.tolerancia_peso_pct</field>
+        <field name="value">10</field>
+    </record>
+    <record id="param_dji_lectura_validar_solo_verde" model="ir.config_parameter">
+        <field name="key">dji_lectura_albaranes.validar_solo_verde</field>
+        <field name="value">False</field>
+    </record>
+</odoo>

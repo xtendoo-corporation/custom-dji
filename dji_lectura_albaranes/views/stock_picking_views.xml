@@ -1,0 +1,24 @@
+<?xml version="1.0" encoding="utf-8"?>
+<odoo>
+    <record id="view_picking_form_dji_lectura" model="ir.ui.view">
+        <field name="name">stock.picking.form.dji.lectura</field>
+        <field name="model">stock.picking</field>
+        <field name="inherit_id" ref="stock.view_picking_form"/>
+        <field name="arch" type="xml">
+            <xpath expr="//header" position="inside">
+                <button name="action_dji_leer_albaran_proveedor" type="object"
+                        string="Leer albarán del proveedor" icon="fa-magic"
+                        class="btn-secondary"
+                        groups="dji_lectura_albaranes.group_lectura_albaranes_pruebas"
+                        invisible="picking_type_code != 'incoming' or state in ('done', 'cancel')"/>
+            </xpath>
+            <xpath expr="//div[@name='button_box']" position="inside">
+                <button name="action_dji_ver_lecturas" type="object" class="oe_stat_button" icon="fa-file-text-o"
+                        groups="dji_lectura_albaranes.group_lectura_albaranes_pruebas"
+                        invisible="picking_type_code != 'incoming' or dji_lectura_count == 0">
+                    <field name="dji_lectura_count" widget="statinfo" string="Lecturas"/>
+                </button>
+            </xpath>
+        </field>
+    </record>
+</odoo>

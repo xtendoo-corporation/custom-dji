@@ -1,0 +1,13 @@
+<?xml version="1.0" encoding="utf-8"?>
+<odoo>
+    <record id="view_company_form_syl_documentos" model="ir.ui.view">
+        <field name="name">res.company.form.syl.documentos</field>
+        <field name="model">res.company</field>
+        <field name="inherit_id" ref="syl_albaran.view_company_form_syl_albaran"/>
+        <field name="arch" type="xml">
+            <xpath expr="//field[@name='syl_logo_documentos']" position="before">
+                <field name="syl_registro_mercantil"/>
+            </xpath>
+        </field>
+    </record>
+</odoo>

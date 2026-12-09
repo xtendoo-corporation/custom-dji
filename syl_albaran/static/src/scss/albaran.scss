@@ -1,0 +1,134 @@
+// Albarán Sylonuba — estilos del informe (motor wkhtmltopdf: sin flex ni grid,
+// todo con tablas). Colores sacados del logo de Sylonuba.
+$syl-azul: #294598;
+$syl-verde: #4EBD3D;
+$syl-verde-texto: #2E7A24;
+$syl-turquesa: #3E9FAA;
+$syl-ambar: #B8651A;
+$syl-ambar-borde: #D9822B;
+$syl-ambar-fondo: #FDF4EA;
+$syl-tinta: #1F2733;
+$syl-gris: #4F5866;
+$syl-gris-claro: #5E6672;
+$syl-linea: #D8DEE8;
+$syl-linea-suave: #E4E9F0;
+$syl-fondo: #F3F6FB;
+
+@font-face { font-family: 'SYL Montserrat'; font-weight: 500; src: url('/web/static/fonts/google/Montserrat/Montserrat-Medium.ttf') format('truetype'); }
+@font-face { font-family: 'SYL Montserrat'; font-weight: 600; src: url('/web/static/fonts/google/Montserrat/Montserrat-SemiBold.ttf') format('truetype'); }
+@font-face { font-family: 'SYL Montserrat'; font-weight: 700; src: url('/web/static/fonts/google/Montserrat/Montserrat-Bold.ttf') format('truetype'); }
+
+.syl-doc {
+    font-family: 'Lato', sans-serif;
+    font-size: 12px;
+    color: $syl-tinta;
+    line-height: 1.35;
+
+    table { width: 100%; border-collapse: collapse; border: 0 !important; margin: 0; }
+    table thead, table tbody { border: 0 !important; }
+    // Los estilos generales de los informes de Odoo ponen borde a todas
+    // las celdas: aquí se quitan y cada bloque pone solo los suyos.
+    table tr, table td, table th { border: 0 !important; vertical-align: top; padding: 0; background: transparent; }
+    .titulo { font-family: 'SYL Montserrat', 'Lato', sans-serif; }
+    .etq { font-size: 10px; font-weight: bold; letter-spacing: 1px; color: $syl-gris-claro; text-transform: uppercase; }
+    .etq-azul { font-size: 10px; font-weight: bold; letter-spacing: 1px; color: $syl-azul; text-transform: uppercase; }
+    .gris { color: $syl-gris; }
+    .num { text-align: right; white-space: nowrap; }
+
+    // Cabecera (se repite en cada página). El logo de Sylonuba es apaisado.
+    .cab-logo { width: 160px; vertical-align: middle; }
+    .cab-logo img { max-width: 150px; max-height: 76px; }
+    .cab-empresa { padding-left: 14px; vertical-align: middle; }
+    .cab-empresa .nombre { font-size: 15px; font-weight: 600; color: $syl-azul; }
+    .cab-doc { text-align: right; vertical-align: middle; white-space: nowrap; padding-right: 2px; }
+    .cab-doc .tipo { font-size: 11px; font-weight: 600; letter-spacing: 2px; color: $syl-gris; }
+    .cab-doc .numero { font-size: 22px; font-weight: 700; color: $syl-azul; }
+    .tricolor { margin-top: 12px; height: 5px; }
+    .tricolor td { height: 5px; padding: 0; }
+    .tricolor td.t-azul { width: 60%; background: $syl-azul !important; }
+    .tricolor td.t-verde { width: 20%; background: $syl-verde !important; }
+    .tricolor td.t-turquesa { width: 20%; background: $syl-turquesa !important; }
+
+    // Datos del documento
+    .meta td { padding-bottom: 14px; padding-right: 10px; }
+    .meta .valor { font-size: 14px; font-weight: 600; }
+
+    // Tarjetas cliente / entrega
+    .tarjetas > tbody > tr > td { width: 50%; }
+    .tarjeta { border: 1px solid $syl-linea; border-radius: 8px; padding: 10px 14px; }
+    .tarjeta.suave { background: $syl-fondo; }
+    .tarjeta .principal { font-size: 14px; font-weight: bold; }
+    .razon { font-size: 11px; font-weight: 600; color: $syl-gris; }
+
+    // Líneas
+    .lineas { margin-top: 18px; }
+    .lineas thead th {
+        background: $syl-azul !important; color: #FFFFFF; font-size: 10px; font-weight: bold;
+        letter-spacing: 1px; padding: 7px 6px; text-align: left; text-transform: uppercase;
+    }
+    .lineas thead th.num { text-align: right; }
+    .lineas thead th:first-child { padding-left: 10px; }
+    .lineas thead th:last-child { padding-right: 10px; }
+    .lineas tbody td { padding: 7px 6px; border-bottom: 1px solid $syl-linea-suave !important; vertical-align: middle; }
+    .lineas tbody td:first-child { padding-left: 10px; }
+    .lineas tbody td:last-child { padding-right: 10px; }
+    .lineas tbody tr { page-break-inside: avoid; }
+    .lineas tbody tr.par td { background: #F6F8FB !important; }
+    .lineas .art { font-size: 13px; font-weight: 600; }
+    .lineas .cant { font-size: 13px; font-weight: bold; }
+    .lineas .unidad { font-size: 10px; font-weight: normal; color: $syl-gris-claro; }
+    .resumen td { padding: 6px 10px; font-size: 11px; color: $syl-gris-claro; }
+
+    // Cierre: observaciones + totales + recibí (no se parten entre páginas)
+    .cierre { page-break-inside: avoid; margin-top: 18px; }
+    .obs { border: 1px dashed #AEB8C6; border-radius: 8px; padding: 10px 14px; min-height: 70px; }
+    .obs .linea-escribir { border-bottom: 1px solid $syl-linea-suave; height: 20px; }
+    table.totales { border: 1px solid $syl-linea !important; }
+    .totales td { padding: 6px 14px; }
+    .totales tr.sep td { border-top: 1px solid $syl-linea-suave !important; }
+    .totales .base-imp { font-size: 10px; color: $syl-gris-claro; margin-top: 1px; }
+    .totales tr.sep td.num { vertical-align: top; }
+    .totales tr.total td { background: $syl-azul !important; color: #FFFFFF; padding: 9px 14px; vertical-align: middle; }
+    .totales tr.total .etq-total { font-size: 13px; font-weight: 600; white-space: nowrap; }
+    .totales tr.total .importe-total { font-size: 20px; font-weight: 700; }
+    .recibi { margin-top: 14px; border: 1px solid $syl-linea; border-radius: 8px; padding: 10px 14px 14px; }
+    .recibi .titulo-recibi { font-size: 12px; font-weight: 600; color: $syl-azul; }
+    .recibi .aviso { font-size: 10px; color: $syl-gris-claro; text-align: right; }
+    .recibi .campo td { width: 25%; padding: 10px 7px 0; }
+    .recibi .campo td:first-child { padding-left: 0; }
+    .recibi .campo td:last-child { padding-right: 0; }
+    .recibi .hueco { border-bottom: 1px solid #9AA6B4; height: 26px; }
+    .recibi .titulo-recibi, .recibi .aviso { vertical-align: bottom; }
+    .recibi .etq-campo { font-size: 10px; color: $syl-gris-claro; }
+    table.firmado { margin-top: 8px; }
+    .firmado td { vertical-align: middle; }
+    .firmado td.firma-img { width: 240px; border-bottom: 1px solid #9AA6B4 !important; padding-bottom: 4px; }
+    .firmado td.firma-img img { max-height: 70px; max-width: 230px; }
+    .firmado td.firma-texto { padding-left: 16px; }
+    .firmado .firma-ok { font-weight: bold; color: $syl-azul; }
+
+    // Promoción
+    .promo {
+        display: inline-block; margin-left: 6px; padding: 1px 6px; border-radius: 3px;
+        background: $syl-verde-texto; color: #FFFFFF; font-size: 9px; font-weight: bold;
+        letter-spacing: 1px; vertical-align: middle;
+    }
+    td.num .promo { margin-left: 0; }
+
+    // Devolución (en ámbar)
+    .cab-doc .tipo-devolucion { color: $syl-ambar; }
+    .cab-doc .numero-devolucion { color: $syl-ambar; }
+    .cab-doc .sub-devolucion { font-size: 10px; font-weight: bold; letter-spacing: 1px; color: $syl-ambar; text-transform: uppercase; }
+    table.aviso-devolucion { margin-bottom: 14px; border: 1px solid $syl-ambar-borde !important; }
+    .aviso-devolucion td { padding: 8px 12px; vertical-align: middle; }
+    .aviso-devolucion td.marca {
+        width: 130px; background: $syl-ambar !important; color: #FFFFFF;
+        font-size: 13px; font-weight: 700; letter-spacing: 1px; text-align: center;
+    }
+    .aviso-devolucion td.texto { background: $syl-ambar-fondo !important; }
+    .totales tr.total-devolucion td { background: $syl-ambar !important; }
+
+    // Pie (se repite en cada página)
+    .pie td { border-top: 1px solid $syl-linea-suave !important; padding-top: 8px; font-size: 10px; color: $syl-gris-claro; }
+    .pie b { color: $syl-tinta; }
+}

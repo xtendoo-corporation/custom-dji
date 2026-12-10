@@ -1,6 +1,6 @@
 {
     'name': 'DJI · Lectura de albaranes de proveedor con IA',
-    'version': '19.0.2.2.2',
+    'version': '19.0.2.3.0',
     'summary': 'Lee el albarán o factura del proveedor con IA y lo empareja con el pedido de compra',
     'description': (
         'Desde el albarán de entrada de una compra se sube el documento del proveedor (PDF o foto). '

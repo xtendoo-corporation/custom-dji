@@ -16,6 +16,13 @@ UMBRAL_SIMILITUD = 0.6  # similitud mínima de nombre para sugerir un producto
 UNIDADES = ('UD', 'UDS', 'UNIDAD', 'UNIDADES', 'UNIT', 'UNITS')
 
 
+def precio_neto(precio, descuento):
+    """Precio unitario tras el descuento del documento (porcentaje)."""
+    if precio is None:
+        return 0.0
+    return float(precio) * (1 - float(descuento or 0.0) / 100.0)
+
+
 def _a_datetime(fecha):
     return datetime.combine(fecha, datetime.min.time()) if fecha else False
 
@@ -282,10 +289,6 @@ class DjiAlbaranLectura(models.Model):
             else:
                 avisos.append(_('Llega menos cantidad (%(doc)s) que la pedida (%(ped)s).', doc=cantidad_doc, ped=pl.product_qty))
 
-        lotes_suma = sum(float(lo.get('cantidad') or 0.0) for lo in (linea_doc.get('lotes') or []))
-        if linea_doc.get('lotes') and abs(lotes_suma - cantidad_doc) > 1e-6:
-            avisos.append(_('La suma de los lotes (%(s)s) no coincide con la cantidad (%(c)s).', s=lotes_suma, c=cantidad_doc))
-
         precio_doc = linea_doc.get('precio')
         dto_doc = float(linea_doc.get('descuento') or 0.0)
         valores['precio_doc'] = precio_doc or 0.0
@@ -331,7 +334,7 @@ class DjiAlbaranLectura(models.Model):
                 'lote_ids': lote_vals,
                 'precio_leido': precio is not None,
                 'precio_doc': precio or 0.0,
-                'precio_final': precio or 0.0,
+                'precio_final': precio_neto(precio, linea_doc.get('descuento')),
                 'descuento_doc': float(linea_doc.get('descuento') or 0.0),
                 'uom_doc': linea_doc.get('unidad') or False,
             }
@@ -408,8 +411,6 @@ class DjiAlbaranLectura(models.Model):
             if linea.product_id.tracking == 'lot':
                 if not linea.lote_ids:
                     errores.append(_('%s: faltan los lotes.') % linea.product_id.display_name)
-                elif abs(sum(linea.lote_ids.mapped('cantidad')) - linea.cantidad_a_recibir) > 1e-6:
-                    errores.append(_('%s: la suma de los lotes no coincide con la cantidad.') % linea.product_id.display_name)
         if errores:
             raise UserError('\n'.join(errores))
         if validar and self.env['ir.config_parameter'].sudo().get_param(
@@ -428,10 +429,10 @@ class DjiAlbaranLectura(models.Model):
         if lot:
             if caducidad and tiene_caducidad:
                 actual = lot.expiration_date.date() if lot.expiration_date else False
-                if actual and actual != caducidad:
-                    raise UserError(_('El lote %(lote)s de %(prod)s ya existe con caducidad %(act)s y el documento dice %(doc)s. Corrígelo antes de aplicar.',
-                                      lote=nombre, prod=producto.display_name, act=actual, doc=caducidad))
-                if not actual:
+                if actual != caducidad:
+                    # Se guarda la caducidad del documento; la anterior queda registrada para deshacer.
+                    registro.setdefault('caducidades_cambiadas', []).append(
+                        {'lot': lot.id, 'prev': str(actual) if actual else False})
                     lot.expiration_date = _a_datetime(caducidad)
             return lot
         vals = {'name': nombre, 'product_id': producto.id, 'company_id': company.id}
@@ -502,9 +503,9 @@ class DjiAlbaranLectura(models.Model):
                 registro['moves_limpiados'].append(move.id)
                 move.move_line_ids.unlink()
             if producto.tracking == 'lot':
-                for lote in linea.lote_ids:
+                for lote, qty in linea._cantidades_lotes():
                     lot = self._lote_para(producto, lote, company, registro)
-                    self._crear_move_line(move, lote.cantidad, lot, registro)
+                    self._crear_move_line(move, qty, lot, registro)
             else:
                 self._crear_move_line(move, cantidad, False, registro)
         picking.write({
@@ -586,6 +587,10 @@ class DjiAlbaranLectura(models.Model):
                 if move:
                     move._action_cancel()
                     move.unlink()
+            for cambio in reg.get('caducidades_cambiadas', []):
+                lot = self.env['stock.lot'].browse(cambio['lot']).exists()
+                if lot:
+                    lot.expiration_date = _a_datetime(date.fromisoformat(cambio['prev'])) if cambio.get('prev') else False
             for lot_id in reg.get('lots_created', []):
                 lot = self.env['stock.lot'].browse(lot_id).exists()
                 if lot and not self.env['stock.move.line'].search_count([('lot_id', '=', lot.id)]) \
@@ -672,10 +677,30 @@ class DjiAlbaranLecturaLinea(models.Model):
                 })
             linea._recalcular_semaforo()
 
+    def _cantidades_lotes(self):
+        """Reparte la cantidad a recibir entre los lotes, proporcional a lo que indica el documento."""
+        self.ensure_one()
+        lotes = self.lote_ids
+        total = self.cantidad_a_recibir or 0.0
+        if not lotes:
+            return []
+        if len(lotes) == 1:
+            return [(lotes[0], total)]
+        suma = sum(lotes.mapped('cantidad'))
+        if suma <= 0:
+            return [(lote, total / len(lotes)) for lote in lotes]
+        reparto, acumulado = [], 0.0
+        for lote in lotes[:-1]:
+            qty = round(total * lote.cantidad / suma, 6)
+            reparto.append((lote, qty))
+            acumulado += qty
+        reparto.append((lotes[-1], round(total - acumulado, 6)))
+        return reparto
+
     def _recalcular_semaforo(self):
         """Semáforo de las líneas sin pedido. Las líneas con pedido mantienen su cálculo."""
         for linea in self.filtered(lambda l: not l.purchase_line_id and l.lectura_id.estado != 'aplicado'):
-            bloqueos, notas = [], []
+            bloqueos, notas, avisos = [], [], []
             if not linea.product_id:
                 nuevo = {'semaforo': 'rojo', 'motivo': _('No encontrado: busca y elige el producto.')}
             else:
@@ -688,15 +713,12 @@ class DjiAlbaranLecturaLinea(models.Model):
                     suma = sum(linea.lote_ids.mapped('cantidad'))
                     if not linea.lote_ids:
                         bloqueos.append(_('Faltan los lotes (y su caducidad si el producto la usa).'))
-                    elif abs(suma - linea.cantidad_a_recibir) > 1e-6:
-                        bloqueos.append(_('La suma de los lotes (%(s)s) no coincide con la cantidad (%(c)s).',
-                                          s=suma, c=linea.cantidad_a_recibir))
                     for lote in linea.lote_ids:
                         existente = self.env['stock.lot'].search([
                             ('name', '=', lote.nombre), ('product_id', '=', producto.id)], limit=1)
                         if existente and lote.caducidad and 'expiration_date' in existente._fields \
                                 and existente.expiration_date and existente.expiration_date.date() != lote.caducidad:
-                            bloqueos.append(_('El lote %s ya existe con otra caducidad.') % lote.nombre)
+                            avisos.append(_('El lote %s ya existe con otra caducidad: se guardará la del documento.') % lote.nombre)
                 elif linea.lote_ids:
                     notas.append(_('Nota: el producto no lleva lotes; se ignoran los del documento.'))
                 if not linea.cantidad_a_recibir:
@@ -704,8 +726,8 @@ class DjiAlbaranLecturaLinea(models.Model):
                 if not linea.precio_final and not linea.precio_leido:
                     notas.append(_('Sin precio: el documento no lo trae.'))
                 nuevo = {
-                    'semaforo': 'amarillo' if bloqueos else 'verde',
-                    'motivo': '\n'.join(bloqueos + notas) or _('Listo para aplicar.'),
+                    'semaforo': 'amarillo' if (bloqueos or avisos) else 'verde',
+                    'motivo': '\n'.join(bloqueos + avisos + notas) or _('Listo para aplicar.'),
                 }
             linea.with_context(dji_no_recalc=True).write(nuevo)
 

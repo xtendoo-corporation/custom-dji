@@ -45,6 +45,9 @@ responde SOLO con un objeto JSON válido, sin texto antes ni después, con esta 
 
 Reglas:
 - La columna "%Iva" NO es precio. Si la columna Precio está vacía, precio = null.
+- Precio = precio unitario BRUTO que aparece en la columna de precio (antes de descuento).
+- Descuento = columna de descuento, dto, %Dto o similar, en porcentaje. Si la línea no tiene descuento, null (no pongas 0 si la columna está vacía).
+- Si el documento tiene columna de descuento, léela en todas las líneas, también en fotos.
 - Cantidad = envases x contenido cuando el documento lo muestra así.
 - Los lotes van debajo de cada producto (lote / cantidad / caducidad). Un producto puede tener varios.
 - No inventes datos: si no lo ves, null.

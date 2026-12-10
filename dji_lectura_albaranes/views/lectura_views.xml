@@ -62,6 +62,8 @@
                                     <field name="cantidad_pedida" optional="show"/>
                                     <field name="cantidad_a_recibir"/>
                                     <field name="uom_doc" optional="show"/>
+                                    <field name="precio_doc" optional="show"/>
+                                    <field name="descuento_doc" optional="show"/>
                                     <field name="precio_final" optional="show"/>
                                     <field name="importe" optional="show" sum="Total base"/>
                                     <field name="lote_nombre"/>

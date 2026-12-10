@@ -16,12 +16,10 @@
               name="Lectura de albaranes (pruebas)"
               parent="purchase.menu_procurement_management"
               action="action_dji_lectura_albaranes"
-              sequence="90"
-              groups="dji_lectura_albaranes.group_lectura_albaranes_pruebas"/>
+              sequence="90"/>
     <menuitem id="menu_dji_nueva_recepcion_documento"
               name="Nueva recepción desde documento (pruebas)"
               parent="stock.menu_stock_warehouse_mgmt"
               action="action_dji_nueva_recepcion_documento"
-              sequence="90"
-              groups="dji_lectura_albaranes.group_lectura_albaranes_pruebas"/>
+              sequence="90"/>
 </odoo>

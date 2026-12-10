@@ -9,12 +9,10 @@
                 <button name="action_dji_leer_albaran_proveedor" type="object"
                         string="Leer albarán del proveedor" icon="fa-magic"
                         class="btn-secondary"
-                        groups="dji_lectura_albaranes.group_lectura_albaranes_pruebas"
                         invisible="picking_type_code != 'incoming' or state in ('done', 'cancel')"/>
             </xpath>
             <xpath expr="//div[@name='button_box']" position="inside">
                 <button name="action_dji_ver_lecturas" type="object" class="oe_stat_button" icon="fa-file-text-o"
-                        groups="dji_lectura_albaranes.group_lectura_albaranes_pruebas"
                         invisible="picking_type_code != 'incoming' or dji_lectura_count == 0">
                     <field name="dji_lectura_count" widget="statinfo" string="Lecturas"/>
                 </button>

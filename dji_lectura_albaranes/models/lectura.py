@@ -96,7 +96,7 @@ class DjiAlbaranLectura(models.Model):
         for pl in self.purchase_id.order_line.filtered(lambda l: not l.display_type):
             partes.append(
                 f'- id={pl.id} | ref={pl.product_id.default_code or ""} | '
-                f'nombre={pl.product_id.display_name} | cantidad={pl.product_qty} {pl.product_uom.name} | '
+                f'nombre={pl.product_id.display_name} | cantidad={pl.product_qty} {pl.product_uom_id.name} | '
                 f'precio={pl.price_unit} | dto={getattr(pl, "discount", 0.0) or 0.0}'
             )
         return '\n'.join(partes) or '(sin líneas)'
@@ -243,7 +243,7 @@ class DjiAlbaranLectura(models.Model):
         """Con pedido: calcula cantidades, lotes y precio de una línea emparejada."""
         avisos = []
         valores = {'purchase_line_id': pl.id, 'product_id': pl.product_id.id,
-                   'uom_id': pl.product_uom.id, 'cantidad_pedida': pl.product_qty}
+                   'uom_id': pl.product_uom_id.id, 'cantidad_pedida': pl.product_qty}
         cantidad_doc = self._cantidad_doc(linea_doc)
         uom_doc = (linea_doc.get('unidad') or '').strip()
         if cantidad_doc is None:
@@ -255,13 +255,13 @@ class DjiAlbaranLectura(models.Model):
         valores['contenido'] = linea_doc.get('contenido') or 0.0
         valores['uom_envase'] = ''
 
-        if uom_doc and uom_doc.lower() not in (pl.product_uom.name or '').lower() and \
+        if uom_doc and uom_doc.lower() not in (pl.product_uom_id.name or '').lower() and \
                 uom_doc.upper() not in UNIDADES:
-            avisos.append(_('Unidad del documento (%s) distinta de la del pedido (%s).') % (uom_doc, pl.product_uom.name))
+            avisos.append(_('Unidad del documento (%s) distinta de la del pedido (%s).') % (uom_doc, pl.product_uom_id.name))
         valores['cantidad_a_recibir'] = cantidad_doc
 
         tolerancia = 0.0
-        if pl.product_uom.category_id == self.env.ref('uom.product_uom_categ_kgm'):
+        if pl.product_uom_id.category_id == self.env.ref('uom.product_uom_categ_kgm'):
             tolerancia = float(self.env['ir.config_parameter'].sudo().get_param(
                 'dji_lectura_albaranes.tolerancia_peso_pct', '10')) / 100.0
         diferencia = cantidad_doc - pl.product_qty

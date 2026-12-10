@@ -1,0 +1,14 @@
+<?xml version="1.0" encoding="utf-8"?>
+<odoo>
+    <record id="action_panel_inicio" model="ir.actions.act_url">
+        <field name="name">Panel</field>
+        <field name="url">/panel</field>
+        <field name="target">self</field>
+    </record>
+
+    <menuitem id="menu_panel_inicio"
+              name="Panel"
+              action="action_panel_inicio"
+              sequence="0"
+              groups="base.group_user"/>
+</odoo>

@@ -1,0 +1,62 @@
+<?xml version="1.0" encoding="utf-8"?>
+<odoo>
+    <template id="panel_page" name="Panel de inicio">
+<html lang="es">
+<head>
+    <meta charset="utf-8"/>
+    <meta name="viewport" content="width=device-width, initial-scale=1"/>
+    <title>Panel</title>
+    <style>
+                .pi-body { background: #faf7f2; margin: 0; }
+                .pi-top { background: #0b2a5b; color: #fff; padding: 12px 20px; display: flex; gap: 16px; align-items: center; }
+                .pi-top a { color: #fff; text-decoration: none; opacity: .85; font-size: 14px; }
+                .pi-top a:hover { opacity: 1; text-decoration: underline; }
+                .pi-top strong { font-size: 16px; font-weight: 600; }
+                .pi-wrap { max-width: 1200px; margin: 0 auto; padding: 24px 20px 40px; }
+                .pi-cabecera { display: flex; align-items: center; gap: 24px; margin-bottom: 28px; flex-wrap: wrap; }
+                .pi-cabecera img { max-height: 90px; max-width: 260px; object-fit: contain; }
+                .pi-cabecera h1 { font-size: 28px; font-weight: 700; color: #0b2a5b; margin: 0; }
+                .pi-grid { display: grid; grid-template-columns: repeat(auto-fill, minmax(240px, 1fr)); gap: 20px; }
+                .pi-card { display: block; background: #fff; border-radius: 12px; border-top: 6px solid #ccc;
+                           padding: 22px; box-shadow: 0 2px 8px rgba(0,0,0,.06); text-decoration: none; color: #1f2937;
+                           transition: transform .12s ease, box-shadow .12s ease; }
+                .pi-card:hover { transform: translateY(-2px); box-shadow: 0 6px 16px rgba(0,0,0,.12); text-decoration: none; color: #1f2937; }
+                .pi-icono { display: inline-flex; width: 52px; height: 52px; border-radius: 10px; align-items: center;
+                            justify-content: center; margin-bottom: 14px; }
+                .pi-icono svg { width: 28px; height: 28px; fill: none; stroke: currentColor; stroke-width: 2;
+                                stroke-linecap: round; stroke-linejoin: round; }
+                .pi-card strong { display: block; font-size: 18px; font-weight: 700; margin-bottom: 4px; }
+                .pi-card small { color: #6b7280; font-size: 13px; }
+                @media (max-width: 480px) {
+                    .pi-cabecera h1 { font-size: 22px; }
+                    .pi-grid { grid-template-columns: 1fr 1fr; gap: 12px; }
+                    .pi-card { padding: 16px; }
+                }
+            </style>
+</head>
+<body class="pi-body">
+    <header class="pi-top">
+        <strong>Panel</strong>
+        <a href="/odoo">Volver a Odoo</a>
+    </header>
+    <main class="pi-wrap">
+        <div class="pi-cabecera">
+            <img t-att-src="'/web/image/res.company/%s/logo' % empresa.id" t-att-alt="empresa.name"/>
+            <h1><t t-esc="saludo"/>, <t t-esc="usuario.name"/></h1>
+        </div>
+        <div class="pi-grid">
+            <t t-foreach="tarjetas" t-as="t">
+                <a class="pi-card" t-att-href="t['url']" t-attf-style="border-top-color: #{t['color']};">
+                    <span class="pi-icono" t-attf-style="background: #{t['color']}1a; color: #{t['color']};">
+                        <svg viewBox="0 0 24 24"><t t-out="t['svg']"/></svg>
+                    </span>
+                    <strong t-esc="t['nombre']"/>
+                    <small t-esc="t['descripcion']"/>
+                </a>
+            </t>
+        </div>
+    </main>
+</body>
+</html>
+</template>
+</odoo>

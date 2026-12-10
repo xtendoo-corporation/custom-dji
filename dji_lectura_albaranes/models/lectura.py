@@ -49,6 +49,12 @@ class DjiAlbaranLectura(models.Model):
     total_base = fields.Float(string='Total base (sin IVA)', digits='Product Price',
                               compute='_compute_total_base', store=True)
 
+    def unlink(self):
+        if any(lectura.estado == 'aplicado' for lectura in self):
+            raise UserError(_(
+                'No se puede eliminar una lectura ya aplicada al albarán. Deshaz antes la aplicación.'))
+        return super().unlink()
+
     @api.depends('line_ids.importe')
     def _compute_total_base(self):
         for lectura in self:

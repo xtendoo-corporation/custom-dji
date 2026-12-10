@@ -45,15 +45,17 @@
                                    decoration-success="semaforo_global == 'verde'"
                                    decoration-warning="semaforo_global == 'amarillo'"
                                    decoration-danger="semaforo_global == 'rojo'"/>
+                            <field name="total_base"/>
                         </group>
                     </group>
                     <notebook>
                         <page string="Líneas" name="lineas">
                             <field name="line_ids">
-                                <list decoration-success="semaforo == 'verde'"
+                                <list editable="bottom"
+                                      decoration-success="semaforo == 'verde'"
                                       decoration-warning="semaforo == 'amarillo'"
                                       decoration-danger="semaforo == 'rojo'">
-                                    <field name="semaforo" widget="badge"/>
+                                    <field name="semaforo" widget="badge" readonly="1"/>
                                     <field name="codigo_proveedor"/>
                                     <field name="descripcion_proveedor"/>
                                     <field name="product_id"/>
@@ -61,7 +63,10 @@
                                     <field name="cantidad_a_recibir"/>
                                     <field name="uom_doc" optional="show"/>
                                     <field name="precio_final" optional="show"/>
-                                    <field name="motivo"/>
+                                    <field name="importe" optional="show" sum="Total base"/>
+                                    <field name="lote_nombre"/>
+                                    <field name="lote_caducidad"/>
+                                    <field name="motivo" readonly="1" optional="show"/>
                                 </list>
                                 <form string="Línea leída">
                                     <group>

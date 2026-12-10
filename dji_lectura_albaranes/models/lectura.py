@@ -46,6 +46,13 @@ class DjiAlbaranLectura(models.Model):
     line_ids = fields.One2many('dji.albaran.lectura.linea', 'lectura_id', string='Líneas')
     aviso_cabecera = fields.Text(string='Avisos del documento')
     aplicacion = fields.Text(string='Registro de la aplicación (para deshacer)', readonly=True, copy=False)
+    total_base = fields.Float(string='Total base (sin IVA)', digits='Product Price',
+                              compute='_compute_total_base', store=True)
+
+    @api.depends('line_ids.importe')
+    def _compute_total_base(self):
+        for lectura in self:
+            lectura.total_base = sum(lectura.line_ids.mapped('importe'))
     semaforo_global = fields.Selection([
         ('verde', 'Verde'), ('amarillo', 'Amarillo'), ('rojo', 'Rojo'),
     ], string='Semáforo', compute='_compute_semaforo_global')
@@ -610,6 +617,44 @@ class DjiAlbaranLecturaLinea(models.Model):
     aprobado_extra = fields.Boolean(string='Aprobado a pesar de no estar en el pedido', default=False)
     confianza = fields.Char(string='Confianza de la IA')
     lote_ids = fields.One2many('dji.albaran.lectura.lote', 'linea_id', string='Lotes')
+    lote_nombre = fields.Char(string='Lote', compute='_compute_lote_principal',
+                              inverse='_inverse_lote_principal')
+    lote_caducidad = fields.Date(string='Caducidad', compute='_compute_lote_principal',
+                                 inverse='_inverse_lote_principal')
+    importe = fields.Float(string='Importe (base)', digits='Product Price', store=True,
+                           compute='_compute_importe', aggregator='sum')
+
+    @api.depends('cantidad_a_recibir', 'precio_final')
+    def _compute_importe(self):
+        for linea in self:
+            linea.importe = linea.cantidad_a_recibir * linea.precio_final
+
+    @api.depends('lote_ids.nombre', 'lote_ids.caducidad')
+    def _compute_lote_principal(self):
+        for linea in self:
+            lote = linea.lote_ids[:1]
+            linea.lote_nombre = lote.nombre
+            linea.lote_caducidad = lote.caducidad
+
+    def _inverse_lote_principal(self):
+        """Permite meter lote y caducidad directamente en la lista (líneas con un solo lote)."""
+        for linea in self:
+            if len(linea.lote_ids) > 1:
+                raise UserError(_(
+                    'La línea %s tiene varios lotes: edítalos en el formulario de la línea.',
+                    linea.product_id.display_name or linea.descripcion_proveedor))
+            if not linea.lote_nombre:
+                linea.lote_ids.unlink()
+            elif linea.lote_ids:
+                linea.lote_ids.write({'nombre': linea.lote_nombre, 'caducidad': linea.lote_caducidad})
+            else:
+                self.env['dji.albaran.lectura.lote'].create({
+                    'linea_id': linea.id,
+                    'nombre': linea.lote_nombre,
+                    'caducidad': linea.lote_caducidad,
+                    'cantidad': linea.cantidad_a_recibir,
+                })
+            linea._recalcular_semaforo()
 
     def _recalcular_semaforo(self):
         """Semáforo de las líneas sin pedido. Las líneas con pedido mantienen su cálculo."""

@@ -1,0 +1,20 @@
+<?xml version="1.0" encoding="utf-8"?>
+<odoo>
+    <record id="sale_order_view_form_dpv" model="ir.ui.view">
+        <field name="name">sale.order.form.dji.preparar.validar</field>
+        <field name="model">sale.order</field>
+        <field name="inherit_id" ref="sale.view_order_form"/>
+        <field name="arch" type="xml">
+            <xpath expr="//button[@name='action_confirm']" position="after">
+                <button name="action_dpv_preparar_validar" type="object" string="Preparar y validar"
+                        class="btn-primary" groups="dji_preparar_validar.group_dpv_pruebas"
+                        invisible="state not in ('draft', 'sent')"
+                        confirm="Se confirmará el pedido y se validará la preparación del furgón. Si algo falla, no se hace nada. ¿Continuar?"/>
+                <button name="action_dpv_venta_directa" type="object" string="Venta directa y facturar"
+                        class="btn-primary" groups="dji_preparar_validar.group_dpv_pruebas"
+                        invisible="state not in ('draft', 'sent')"
+                        confirm="Se confirmará el pedido, se entregará al cliente y se emitirá la FACTURA DEFINITIVA. Una factura confirmada no se puede deshacer (solo con rectificativa). ¿Continuar?"/>
+            </xpath>
+        </field>
+    </record>
+</odoo>

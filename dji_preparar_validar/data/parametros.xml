@@ -1,0 +1,16 @@
+<?xml version="1.0" encoding="utf-8"?>
+<odoo noupdate="1">
+    <!-- Configurables por instalación (DJI, SYL...). Ningún id ni nombre de almacén va en el código. -->
+    <record id="param_dpv_report_picking" model="ir.config_parameter">
+        <field name="key">dji_preparar_validar.report_picking</field>
+        <field name="value">stock.action_report_delivery</field>
+    </record>
+    <record id="param_dpv_report_invoice" model="ir.config_parameter">
+        <field name="key">dji_preparar_validar.report_invoice</field>
+        <field name="value">document_format.report_invoice_without_grouped</field>
+    </record>
+    <record id="param_dpv_ruta_venta_directa" model="ir.config_parameter">
+        <field name="key">dji_preparar_validar.ruta_venta_directa</field>
+        <field name="value">Entrega directa al cliente</field>
+    </record>
+</odoo>

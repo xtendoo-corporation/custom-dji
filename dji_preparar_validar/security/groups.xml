@@ -1,0 +1,7 @@
+<?xml version="1.0" encoding="utf-8"?>
+<odoo>
+    <record id="group_dpv_pruebas" model="res.groups">
+        <field name="name">Preparar y validar (pruebas)</field>
+        <field name="comment">Botones de preparación y venta directa en el presupuesto mientras el módulo está en pruebas.</field>
+    </record>
+</odoo>

@@ -164,6 +164,16 @@ class DjiAlbaranLectura(models.Model):
     def _producto_de(self, seller):
         return seller.product_id or seller.product_tmpl_id.product_variant_id
 
+    def _es_unidad_peso(self, uom):
+        """Unidades de peso (kg, g, lb, oz, t): tienen tolerancia de cantidad."""
+        ids = set()
+        for ref in ('uom.product_uom_kgm', 'uom.product_uom_gram', 'uom.product_uom_lb',
+                    'uom.product_uom_oz', 'uom.product_uom_ton'):
+            unidad = self.env.ref(ref, raise_if_not_found=False)
+            if unidad:
+                ids.add(unidad.id)
+        return bool(uom) and uom.id in ids
+
     def _emparejar_linea(self, linea_doc, lineas_pedido, asignadas, sellers):
         """Con pedido: devuelve (linea_pedido, motivo) o (None, motivo)."""
         codigo = (linea_doc.get('codigo') or '').strip()
@@ -261,7 +271,7 @@ class DjiAlbaranLectura(models.Model):
         valores['cantidad_a_recibir'] = cantidad_doc
 
         tolerancia = 0.0
-        if pl.product_uom_id.category_id == self.env.ref('uom.product_uom_categ_kgm'):
+        if self._es_unidad_peso(pl.product_uom_id):
             tolerancia = float(self.env['ir.config_parameter'].sudo().get_param(
                 'dji_lectura_albaranes.tolerancia_peso_pct', '10')) / 100.0
         diferencia = cantidad_doc - pl.product_qty

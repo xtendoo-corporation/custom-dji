@@ -6,6 +6,19 @@
         <field name="arch" type="xml">
             <form string="Lectura del albarán del proveedor">
                 <header>
+                    <button name="action_recalcular" type="object" string="Recalcular"
+                            invisible="estado == 'aplicado' or estado == 'error'"/>
+                    <button name="action_aplicar" type="object" string="Aplicar al albarán"
+                            class="btn-secondary"
+                            invisible="estado not in ('leido', 'revisado')"
+                            confirm="Se aplicarán las cantidades, lotes y precios al albarán (sin validarlo). ¿Continuar?"/>
+                    <button name="action_aplicar_y_validar" type="object" string="Aplicar y validar"
+                            class="btn-primary"
+                            invisible="estado not in ('leido', 'revisado')"
+                            confirm="Se aplicará el documento y se VALIDARÁ el albarán (mueve stock). ¿Continuar?"/>
+                    <button name="action_deshacer" type="object" string="Deshacer aplicación"
+                            invisible="estado != 'aplicado'"
+                            confirm="Se deshace lo aplicado al albarán. ¿Continuar?"/>
                     <field name="estado" widget="statusbar" statusbar_visible="leido,revisado,aplicado"/>
                 </header>
                 <sheet>
@@ -44,14 +57,11 @@
                                     <field name="codigo_proveedor"/>
                                     <field name="descripcion_proveedor"/>
                                     <field name="product_id"/>
-                                    <field name="cantidad_pedida"/>
-                                    <field name="uom_id" optional="show"/>
-                                    <field name="cantidad_doc"/>
+                                    <field name="cantidad_pedida" optional="show"/>
+                                    <field name="cantidad_a_recibir"/>
                                     <field name="uom_doc" optional="show"/>
-                                    <field name="precio_pedido_neto" optional="show"/>
-                                    <field name="precio_doc_neto" optional="show"/>
+                                    <field name="precio_final" optional="show"/>
                                     <field name="motivo"/>
-                                    <field name="aprobado_extra" optional="hide"/>
                                 </list>
                                 <form string="Línea leída">
                                     <group>
@@ -60,23 +70,26 @@
                                             <field name="codigo_proveedor"/>
                                             <field name="descripcion_proveedor"/>
                                             <field name="product_id"/>
+                                            <field name="emparejado_exacto"/>
+                                            <field name="tracking"/>
                                             <field name="purchase_line_id"/>
                                             <field name="confianza"/>
                                         </group>
                                         <group>
                                             <field name="cantidad_pedida"/>
                                             <field name="cantidad_doc"/>
+                                            <field name="cantidad_a_recibir"/>
                                             <field name="uom_doc"/>
                                             <field name="envases"/>
                                             <field name="contenido"/>
-                                            <field name="precio_pedido_neto"/>
+                                            <field name="precio_leido"/>
                                             <field name="precio_doc"/>
+                                            <field name="precio_final"/>
                                             <field name="descuento_doc"/>
-                                            <field name="precio_doc_neto"/>
                                         </group>
                                     </group>
                                     <field name="motivo"/>
-                                    <field name="aprobado_extra"/>
+                                    <field name="aprobado_extra" invisible="1"/>
                                     <field name="lote_ids">
                                         <list editable="bottom">
                                             <field name="nombre"/>
@@ -89,6 +102,9 @@
                         </page>
                         <page string="Respuesta de la IA" name="ia">
                             <field name="respuesta_ia" widget="text"/>
+                        </page>
+                        <page string="Registro para deshacer" name="registro" groups="base.group_no_one">
+                            <field name="aplicacion" widget="text"/>
                         </page>
                     </notebook>
                 </sheet>

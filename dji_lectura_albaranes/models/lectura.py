@@ -1,6 +1,8 @@
 import base64
+import difflib
+import json
 import logging
-from datetime import date
+from datetime import date, datetime
 
 from odoo import _, api, fields, models
 from odoo.exceptions import UserError
@@ -10,6 +12,12 @@ from . import lectura_ia
 _logger = logging.getLogger(__name__)
 
 TOLERANCIA_PRECIO = 0.01  # € de diferencia en el precio neto
+UMBRAL_SIMILITUD = 0.6  # similitud mínima de nombre para sugerir un producto
+UNIDADES = ('UD', 'UDS', 'UNIDAD', 'UNIDADES', 'UNIT', 'UNITS')
+
+
+def _a_datetime(fecha):
+    return datetime.combine(fecha, datetime.min.time()) if fecha else False
 
 
 class DjiAlbaranLectura(models.Model):
@@ -19,7 +27,8 @@ class DjiAlbaranLectura(models.Model):
 
     name = fields.Char(string='Referencia', compute='_compute_name', store=True)
     picking_id = fields.Many2one('stock.picking', string='Albarán de entrada', required=True, ondelete='cascade')
-    purchase_id = fields.Many2one('purchase.order', string='Pedido de compra')
+    purchase_id = fields.Many2one('purchase.order', string='Pedido de compra',
+                                  help='Vacío si el albarán se crea desde cero.')
     partner_id = fields.Many2one('res.partner', string='Proveedor')
     attachment_id = fields.Many2one('ir.attachment', string='Documento', readonly=True)
     tipo_documento = fields.Selection([('albaran', 'Albarán'), ('factura', 'Factura')], string='Tipo')
@@ -30,12 +39,13 @@ class DjiAlbaranLectura(models.Model):
     estado = fields.Selection([
         ('leido', 'Leído, pendiente de revisar'),
         ('revisado', 'Revisado'),
-        ('aplicado', 'Aplicado'),
+        ('aplicado', 'Aplicado al albarán'),
         ('error', 'Error de lectura'),
     ], string='Estado', default='leido', required=True)
     respuesta_ia = fields.Text(string='Respuesta de la IA (JSON)', readonly=True)
     line_ids = fields.One2many('dji.albaran.lectura.linea', 'lectura_id', string='Líneas')
     aviso_cabecera = fields.Text(string='Avisos del documento')
+    aplicacion = fields.Text(string='Registro de la aplicación (para deshacer)', readonly=True, copy=False)
     semaforo_global = fields.Selection([
         ('verde', 'Verde'), ('amarillo', 'Amarillo'), ('rojo', 'Rojo'),
     ], string='Semáforo', compute='_compute_semaforo_global')
@@ -67,6 +77,8 @@ class DjiAlbaranLectura(models.Model):
     # ------------------------------------------------------------
     def _lineas_pedido_texto(self):
         """Texto con las líneas del pedido que se envía a la IA como referencia."""
+        if not self.purchase_id:
+            return '(no hay pedido de compra: el documento se leerá sin referencia)'
         partes = []
         for pl in self.purchase_id.order_line.filtered(lambda l: not l.display_type):
             partes.append(
@@ -77,7 +89,7 @@ class DjiAlbaranLectura(models.Model):
         return '\n'.join(partes) or '(sin líneas)'
 
     def _llamar_ia(self):
-        """Lee el documento adjunto y rellena cabecera y líneas. Devuelve el JSON leído."""
+        """Lee el documento adjunto y devuelve el JSON leído."""
         ICP = self.env['ir.config_parameter'].sudo()
         api_key = (ICP.get_param('dji_lectura_albaranes.anthropic_api_key') or '').strip()
         modelo = (ICP.get_param('dji_lectura_albaranes.modelo') or 'claude-sonnet-5-5').strip()
@@ -126,17 +138,21 @@ class DjiAlbaranLectura(models.Model):
         return avisos
 
     # ------------------------------------------------------------
-    # Emparejamiento: lo determinista manda sobre la IA
+    # Emparejamiento
     # ------------------------------------------------------------
     def _proveedor_sellers(self):
-        """Tarifas del proveedor en el pedido, por producto."""
+        """Tarifas del proveedor, para buscar sus códigos y descripciones."""
         comercial = self.partner_id.commercial_partner_id
         return self.env['product.supplierinfo'].search([
             ('partner_id.commercial_partner_id', '=', comercial.id),
         ])
 
+    @api.model
+    def _producto_de(self, seller):
+        return seller.product_id or seller.product_tmpl_id.product_variant_id
+
     def _emparejar_linea(self, linea_doc, lineas_pedido, asignadas, sellers):
-        """Devuelve (linea_pedido, motivo_empareje) o (None, motivo)."""
+        """Con pedido: devuelve (linea_pedido, motivo) o (None, motivo)."""
         codigo = (linea_doc.get('codigo') or '').strip()
         descripcion = lectura_ia.normalizar(linea_doc.get('descripcion'))
 
@@ -144,27 +160,64 @@ class DjiAlbaranLectura(models.Model):
             return next((pl for pl in lineas_pedido
                          if pl.product_id == producto and pl.id not in asignadas), None)
 
-        def producto_de(seller):
-            return seller.product_id or seller.product_tmpl_id.product_variant_id
-
         if codigo:
             for seller in sellers.filtered(lambda s: (s.product_code or '').strip().upper() == codigo.upper()):
-                if libre(producto_de(seller)):
-                    return libre(producto_de(seller)), _('Emparejado por código de proveedor')
+                if libre(self._producto_de(seller)):
+                    return libre(self._producto_de(seller)), _('Emparejado por código de proveedor')
             producto = self.env['product.product'].search([('barcode', '=', codigo)], limit=1)
             if producto and libre(producto):
                 return libre(producto), _('Emparejado por código de barras')
 
         if descripcion:
             for seller in sellers:
-                if lectura_ia.normalizar(seller.product_name) == descripcion and libre(producto_de(seller)):
-                    return libre(producto_de(seller)), _('Emparejado por descripción del proveedor')
+                if lectura_ia.normalizar(seller.product_name) == descripcion and libre(self._producto_de(seller)):
+                    return libre(self._producto_de(seller)), _('Emparejado por descripción del proveedor')
 
         sugerida = linea_doc.get('linea_pedido_sugerida')
         pl = lineas_pedido.filtered(lambda l: l.id == sugerida and l.id not in asignadas)[:1]
         if pl:
             return pl, _('Sugerido por la IA (revisar)')
         return None, _('No se encuentra en este pedido de compra')
+
+    def _emparejar_catalogo(self, linea_doc, sellers):
+        """Sin pedido: busca en el catálogo. Devuelve (producto, motivo, exacto)."""
+        codigo = (linea_doc.get('codigo') or '').strip()
+        descripcion_original = linea_doc.get('descripcion') or ''
+        descripcion = lectura_ia.normalizar(descripcion_original)
+        Producto = self.env['product.product']
+
+        if codigo:
+            for seller in sellers.filtered(lambda s: (s.product_code or '').strip().upper() == codigo.upper()):
+                if self._producto_de(seller):
+                    return self._producto_de(seller), _('Encontrado por código del proveedor'), True
+            producto = Producto.search([('default_code', '=', codigo)], limit=1)
+            if producto:
+                return producto, _('Encontrado por código interno'), True
+            producto = Producto.search([('barcode', '=', codigo)], limit=1)
+            if producto:
+                return producto, _('Encontrado por código de barras'), True
+
+        if descripcion:
+            for seller in sellers:
+                if lectura_ia.normalizar(seller.product_name) == descripcion and self._producto_de(seller):
+                    return self._producto_de(seller), _('Encontrado por descripción del proveedor'), True
+            for producto in Producto.search([('name', 'ilike', descripcion_original)], limit=300):
+                if lectura_ia.normalizar(producto.name) == descripcion:
+                    return producto, _('Encontrado por nombre'), True
+            # Similitud de nombre: sugerencia que hay que confirmar
+            palabras = [p for p in descripcion.split() if len(p) >= 4][:2]
+            if palabras:
+                dominio = [('name', 'ilike', p) for p in palabras]
+                if len(dominio) > 1:
+                    dominio = ['|'] * (len(dominio) - 1) + dominio
+                mejor, mejor_ratio = None, 0.0
+                for producto in Producto.search(dominio, limit=300):
+                    ratio = difflib.SequenceMatcher(None, descripcion, lectura_ia.normalizar(producto.name)).ratio()
+                    if ratio > mejor_ratio:
+                        mejor, mejor_ratio = producto, ratio
+                if mejor and mejor_ratio >= UMBRAL_SIMILITUD:
+                    return mejor, _('Sugerido por similitud de nombre (%d %%): confirma que es el correcto') % round(mejor_ratio * 100), False
+        return Producto, _('No encontrado: busca y elige el producto'), False
 
     def _cantidad_doc(self, linea_doc):
         cantidad = linea_doc.get('cantidad')
@@ -173,8 +226,8 @@ class DjiAlbaranLectura(models.Model):
             cantidad = envases * contenido
         return cantidad
 
-    def _comparar_linea(self, lin, linea_doc, pl):
-        """Calcula cantidades, lotes y precio de una línea emparejada y devuelve (avisos, valores)."""
+    def _comparar_linea(self, linea_doc, pl):
+        """Con pedido: calcula cantidades, lotes y precio de una línea emparejada."""
         avisos = []
         valores = {'purchase_line_id': pl.id, 'product_id': pl.product_id.id,
                    'uom_id': pl.product_uom.id, 'cantidad_pedida': pl.product_qty}
@@ -190,7 +243,7 @@ class DjiAlbaranLectura(models.Model):
         valores['uom_envase'] = ''
 
         if uom_doc and uom_doc.lower() not in (pl.product_uom.name or '').lower() and \
-                uom_doc.upper() not in ('UD', 'UDS', 'UNIDAD', 'UNIDADES', 'UNIT', 'UNITS'):
+                uom_doc.upper() not in UNIDADES:
             avisos.append(_('Unidad del documento (%s) distinta de la del pedido (%s).') % (uom_doc, pl.product_uom.name))
         valores['cantidad_a_recibir'] = cantidad_doc
 
@@ -228,20 +281,22 @@ class DjiAlbaranLectura(models.Model):
     def _crear_lineas(self, lineas_doc):
         """Crea las líneas de revisión con su semáforo. No escribe en el albarán."""
         self.line_ids.unlink()
-        lineas_pedido = self.purchase_id.order_line.filtered(lambda l: not l.display_type)
+        Linea = self.env['dji.albaran.lectura.linea']
         sellers = self._proveedor_sellers()
+        con_pedido = bool(self.purchase_id)
+        lineas_pedido = self.purchase_id.order_line.filtered(lambda l: not l.display_type) if con_pedido else False
         asignadas = set()
         for orden, linea_doc in enumerate(lineas_doc, start=1):
-            pl, motivo_empareje = self._emparejar_linea(linea_doc, lineas_pedido, asignadas, sellers)
             lote_vals = []
             for lo in linea_doc.get('lotes') or []:
                 if not str(lo.get('nombre') or '').strip():
                     continue  # lote sin número: no se puede crear
                 lote_vals.append((0, 0, {
-                    'nombre': str(lo.get('nombre') or '').strip(),
+                    'nombre': str(lo.get('nombre')).strip(),
                     'cantidad': float(lo.get('cantidad') or 0.0),
                     'caducidad': self._parsear_fecha(lo.get('caducidad')),
                 }))
+            precio = linea_doc.get('precio')
             vals = {
                 'lectura_id': self.id,
                 'sequence': orden * 10,
@@ -251,28 +306,37 @@ class DjiAlbaranLectura(models.Model):
                 'contenido': linea_doc.get('contenido') or 0.0,
                 'confianza': linea_doc.get('confianza') or False,
                 'lote_ids': lote_vals,
+                'precio_leido': precio is not None,
+                'precio_doc': precio or 0.0,
+                'precio_final': precio or 0.0,
+                'descuento_doc': float(linea_doc.get('descuento') or 0.0),
+                'uom_doc': linea_doc.get('unidad') or False,
             }
-            if pl is None:
-                vals.update({
-                    'semaforo': 'rojo',
-                    'motivo': motivo_empareje,
-                    'cantidad_doc': self._cantidad_doc(linea_doc) or 0.0,
-                    'uom_doc': linea_doc.get('unidad') or False,
-                    'precio_doc': linea_doc.get('precio') or 0.0,
-                    'descuento_doc': float(linea_doc.get('descuento') or 0.0),
-                })
-                self.env['dji.albaran.lectura.linea'].create(vals)
-                continue
-            asignadas.add(pl.id)
-            avisos, valores = self._comparar_linea(self, linea_doc, pl)
-            motivos = [motivo_empareje] + avisos
-            vals.update(valores)
-            vals['semaforo'] = 'amarillo' if avisos else 'verde'
-            vals['motivo'] = '\n'.join(motivos)
-            self.env['dji.albaran.lectura.linea'].create(vals)
+            if con_pedido:
+                pl, motivo = self._emparejar_linea(linea_doc, lineas_pedido, asignadas, sellers)
+                if pl is None:
+                    vals.update({'semaforo': 'rojo', 'motivo': motivo,
+                                 'cantidad_doc': self._cantidad_doc(linea_doc) or 0.0})
+                    Linea.create(vals)
+                    continue
+                asignadas.add(pl.id)
+                avisos, valores = self._comparar_linea(linea_doc, pl)
+                vals.update(valores)
+                vals.update({'semaforo': 'amarillo' if avisos else 'verde',
+                             'motivo': '\n'.join([motivo] + avisos)})
+                Linea.create(vals)
+            else:
+                producto, motivo, exacto = self._emparejar_catalogo(linea_doc, sellers)
+                cantidad = self._cantidad_doc(linea_doc) or 0.0
+                vals.update({'product_id': producto.id or False, 'motivo': motivo,
+                             'emparejado_exacto': exacto, 'cantidad_doc': cantidad,
+                             'cantidad_a_recibir': cantidad})
+                Linea.create(vals)
+        if not con_pedido:
+            self.line_ids._recalcular_semaforo()
 
     # ------------------------------------------------------------
-    # Proceso completo de lectura
+    # Proceso de lectura
     # ------------------------------------------------------------
     def action_procesar(self):
         """Lee el documento con la IA, lo empareja y deja el registro listo para revisar."""
@@ -290,6 +354,226 @@ class DjiAlbaranLectura(models.Model):
                 rec.aviso_cabecera = str(err)
         return True
 
+    def action_recalcular(self):
+        self.line_ids._recalcular_semaforo()
+        return True
+
+    # ------------------------------------------------------------
+    # Aplicar al albarán de entrada
+    # ------------------------------------------------------------
+    def _validar_aplicacion(self, validar):
+        self.ensure_one()
+        if self.estado == 'aplicado':
+            raise UserError(_('Este documento ya está aplicado. Deshaz la aplicación si quieres cambiarlo.'))
+        if self.estado == 'error' or not self.line_ids:
+            raise UserError(_('No hay líneas que aplicar.'))
+        picking = self.picking_id
+        if picking.state in ('done', 'cancel'):
+            raise UserError(_('El albarán ya está %s y no se puede modificar.')
+                            % dict(picking._fields['state'].selection).get(picking.state))
+        if not self.purchase_id:
+            self.line_ids._recalcular_semaforo()
+        errores = []
+        for linea in self.line_ids:
+            if not linea.product_id:
+                errores.append(_('Línea %s: falta el producto.') % (linea.codigo_proveedor or linea.descripcion_proveedor or linea.id))
+                continue
+            if linea.product_id.tracking == 'serial':
+                errores.append(_('%s: los productos con número de serie no se aplican automáticamente.') % linea.product_id.display_name)
+            if not linea.cantidad_a_recibir:
+                errores.append(_('%s: falta la cantidad.') % linea.product_id.display_name)
+            if linea.product_id.tracking == 'lot':
+                if not linea.lote_ids:
+                    errores.append(_('%s: faltan los lotes.') % linea.product_id.display_name)
+                elif abs(sum(linea.lote_ids.mapped('cantidad')) - linea.cantidad_a_recibir) > 1e-6:
+                    errores.append(_('%s: la suma de los lotes no coincide con la cantidad.') % linea.product_id.display_name)
+        if errores:
+            raise UserError('\n'.join(errores))
+        if validar and self.env['ir.config_parameter'].sudo().get_param(
+                'dji_lectura_albaranes.validar_solo_verde', 'False') == 'True':
+            if any(linea.semaforo != 'verde' for linea in self.line_ids):
+                raise UserError(_('El parámetro "validar solo si todo está en verde" está activo: hay líneas en amarillo o rojo.'))
+
+    def _lote_para(self, producto, lote, company, registro):
+        nombre = lote.nombre.strip()
+        caducidad = lote.caducidad
+        tiene_caducidad = 'expiration_date' in self.env['stock.lot']._fields
+        lot = self.env['stock.lot'].search([
+            ('name', '=', nombre), ('product_id', '=', producto.id),
+            ('company_id', 'in', [company.id, False]),
+        ], limit=1)
+        if lot:
+            if caducidad and tiene_caducidad:
+                actual = lot.expiration_date.date() if lot.expiration_date else False
+                if actual and actual != caducidad:
+                    raise UserError(_('El lote %(lote)s de %(prod)s ya existe con caducidad %(act)s y el documento dice %(doc)s. Corrígelo antes de aplicar.',
+                                      lote=nombre, prod=producto.display_name, act=actual, doc=caducidad))
+                if not actual:
+                    lot.expiration_date = _a_datetime(caducidad)
+            return lot
+        vals = {'name': nombre, 'product_id': producto.id, 'company_id': company.id}
+        if caducidad and tiene_caducidad:
+            vals['expiration_date'] = _a_datetime(caducidad)
+        lot = self.env['stock.lot'].create(vals)
+        registro['lots_created'].append(lot.id)
+        return lot
+
+    def _crear_move_line(self, move, qty, lot, registro):
+        vals = {
+            'move_id': move.id,
+            'picking_id': move.picking_id.id,
+            'product_id': move.product_id.id,
+            'product_uom_id': move.product_uom.id,
+            'quantity': qty,
+            'location_id': move.location_id.id,
+            'location_dest_id': move.location_dest_id.id,
+            'company_id': move.company_id.id,
+        }
+        if lot:
+            vals['lot_id'] = lot.id
+        ml = self.env['stock.move.line'].create(vals)
+        if lot and 'expiration_date' in ml._fields and lot.expiration_date:
+            ml.expiration_date = lot.expiration_date
+        ml.picked = True
+        registro['move_lines'].append(ml.id)
+        return ml
+
+    def _aplicar_movimientos(self):
+        self.ensure_one()
+        picking = self.picking_id
+        company = picking.company_id
+        registro = {
+            'moves_qty': {}, 'moves_created': [], 'moves_limpiados': [],
+            'move_lines': [], 'lots_created': [],
+            'picking': {
+                'dji_albaran_proveedor': picking.dji_albaran_proveedor or False,
+                'dji_fecha_albaran_proveedor': str(picking.dji_fecha_albaran_proveedor) if picking.dji_fecha_albaran_proveedor else False,
+            },
+        }
+        if picking.state == 'draft':
+            picking.action_confirm()
+        for linea in self.line_ids:
+            producto = linea.product_id
+            cantidad = linea.cantidad_a_recibir
+            move = picking.move_ids.filtered(lambda m: m.product_id == producto and m.state != 'cancel')[:1]
+            if move:
+                registro['moves_qty'][str(move.id)] = move.product_uom_qty
+                move.product_uom_qty = cantidad
+            else:
+                move = self.env['stock.move'].create({
+                    'name': producto.display_name,
+                    'product_id': producto.id,
+                    'product_uom': producto.uom_id.id,
+                    'product_uom_qty': cantidad,
+                    'picking_id': picking.id,
+                    'picking_type_id': picking.picking_type_id.id,
+                    'location_id': picking.location_id.id,
+                    'location_dest_id': picking.location_dest_id.id,
+                    'company_id': company.id,
+                })
+                registro['moves_created'].append(move.id)
+            if move.state == 'draft':
+                move._action_confirm()
+            if move.id not in registro['moves_limpiados']:
+                # Odoo crea líneas automáticas al asignar: se sustituyen por las del documento
+                registro['moves_limpiados'].append(move.id)
+                move.move_line_ids.unlink()
+            if producto.tracking == 'lot':
+                for lote in linea.lote_ids:
+                    lot = self._lote_para(producto, lote, company, registro)
+                    self._crear_move_line(move, lote.cantidad, lot, registro)
+            else:
+                self._crear_move_line(move, cantidad, False, registro)
+        picking.write({
+            'dji_albaran_proveedor': self.numero_documento or False,
+            'dji_fecha_albaran_proveedor': self.fecha_documento or False,
+        })
+        self.write({'aplicacion': json.dumps(registro), 'estado': 'aplicado'})
+
+    def _aprender_proveedor(self):
+        """Sin pedido: guarda código, descripción y precio del proveedor en su tarifa, sin duplicar."""
+        self.ensure_one()
+        if self.purchase_id:
+            return
+        partner = self.partner_id.commercial_partner_id
+        Sup = self.env['product.supplierinfo']
+        for linea in self.line_ids.filtered('product_id'):
+            producto = linea.product_id
+            tarifa = Sup.search([
+                ('partner_id', '=', partner.id),
+                ('product_tmpl_id', '=', producto.product_tmpl_id.id),
+                ('min_qty', '=', 0),
+            ], limit=1)
+            vals = {}
+            if linea.codigo_proveedor and not (tarifa.product_code or False):
+                vals['product_code'] = linea.codigo_proveedor
+            if linea.descripcion_proveedor and not (tarifa.product_name or False):
+                vals['product_name'] = linea.descripcion_proveedor
+            precio = linea.precio_final or False
+            if precio and (not tarifa or abs((tarifa.price or 0.0) - precio) > TOLERANCIA_PRECIO):
+                vals['price'] = precio
+            if tarifa:
+                if vals:
+                    tarifa.write(vals)
+            else:
+                Sup.create(dict(vals, partner_id=partner.id, product_tmpl_id=producto.product_tmpl_id.id, min_qty=0))
+
+    def action_aplicar(self):
+        """Aplica las líneas al albarán sin validarlo (se puede deshacer)."""
+        self.ensure_one()
+        self._validar_aplicacion(validar=False)
+        self._aplicar_movimientos()
+        self._aprender_proveedor()
+        return True
+
+    def action_aplicar_y_validar(self):
+        """Aplica y valida el albarán. Si la cantidad es menor, Odoo ofrece el backorder."""
+        self.ensure_one()
+        self._validar_aplicacion(validar=True)
+        self._aplicar_movimientos()
+        self._aprender_proveedor()
+        picking = self.picking_id
+        resultado = picking.button_validate()
+        if isinstance(resultado, dict) and resultado.get('type') == 'ir.actions.act_window':
+            return resultado
+        return {
+            'type': 'ir.actions.act_window',
+            'res_model': 'stock.picking',
+            'res_id': picking.id,
+            'view_mode': 'form',
+            'target': 'current',
+        }
+
+    def action_deshacer(self):
+        """Deshace la aplicación mientras el albarán no esté validado."""
+        for rec in self:
+            if rec.estado != 'aplicado':
+                raise UserError(_('Este documento no está aplicado.'))
+            picking = rec.picking_id
+            if picking.state == 'done':
+                raise UserError(_('El albarán ya está validado: no se puede deshacer.'))
+            reg = json.loads(rec.aplicacion or '{}')
+            self.env['stock.move.line'].browse(reg.get('move_lines', [])).exists().unlink()
+            for move_id, qty in reg.get('moves_qty', {}).items():
+                move = self.env['stock.move'].browse(int(move_id)).exists()
+                if move:
+                    move.product_uom_qty = qty
+            for move_id in reg.get('moves_created', []):
+                move = self.env['stock.move'].browse(move_id).exists()
+                if move:
+                    move._action_cancel()
+                    move.unlink()
+            for lot_id in reg.get('lots_created', []):
+                lot = self.env['stock.lot'].browse(lot_id).exists()
+                if lot and not self.env['stock.move.line'].search_count([('lot_id', '=', lot.id)]) \
+                        and not self.env['stock.quant'].search_count([('lot_id', '=', lot.id)]):
+                    lot.unlink()
+            for move in picking.move_ids.filtered(lambda m: m.state not in ('done', 'cancel')):
+                move._action_assign()
+            picking.write(reg.get('picking', {}))
+            rec.write({'aplicacion': False, 'estado': 'revisado'})
+        return True
+
 
 class DjiAlbaranLecturaLinea(models.Model):
     _name = 'dji.albaran.lectura.linea'
@@ -305,9 +589,14 @@ class DjiAlbaranLecturaLinea(models.Model):
     contenido = fields.Float(string='Contenido por envase')
     cantidad_doc = fields.Float(string='Cantidad (documento)')
     uom_doc = fields.Char(string='Unidad (documento)')
+    precio_leido = fields.Boolean(string='El documento trae precio', copy=False)
     precio_doc = fields.Float(string='Precio (documento)', digits='Product Price')
+    precio_final = fields.Float(string='Precio de compra', digits='Product Price',
+                                help='Precio con el que se guarda en la tarifa del proveedor.')
     descuento_doc = fields.Float(string='Dto. % (documento)')
     product_id = fields.Many2one('product.product', string='Producto')
+    emparejado_exacto = fields.Boolean(string='Emparejado con certeza', copy=False)
+    tracking = fields.Selection(related='product_id.tracking', string='Seguimiento')
     purchase_line_id = fields.Many2one('purchase.order.line', string='Línea del pedido')
     uom_id = fields.Many2one('uom.uom', string='UdM del pedido')
     cantidad_pedida = fields.Float(string='Cantidad pedida', digits='Product Unit of Measure')
@@ -322,6 +611,50 @@ class DjiAlbaranLecturaLinea(models.Model):
     confianza = fields.Char(string='Confianza de la IA')
     lote_ids = fields.One2many('dji.albaran.lectura.lote', 'linea_id', string='Lotes')
 
+    def _recalcular_semaforo(self):
+        """Semáforo de las líneas sin pedido. Las líneas con pedido mantienen su cálculo."""
+        for linea in self.filtered(lambda l: not l.purchase_line_id and l.lectura_id.estado != 'aplicado'):
+            bloqueos, notas = [], []
+            if not linea.product_id:
+                nuevo = {'semaforo': 'rojo', 'motivo': _('No encontrado: busca y elige el producto.')}
+            else:
+                producto = linea.product_id
+                if not linea.emparejado_exacto:
+                    bloqueos.append(_('Producto sugerido: confirma que es el correcto.'))
+                if producto.tracking == 'serial':
+                    bloqueos.append(_('Número de serie: no soportado todavía en la aplicación automática.'))
+                if producto.tracking == 'lot':
+                    suma = sum(linea.lote_ids.mapped('cantidad'))
+                    if not linea.lote_ids:
+                        bloqueos.append(_('Faltan los lotes (y su caducidad si el producto la usa).'))
+                    elif abs(suma - linea.cantidad_a_recibir) > 1e-6:
+                        bloqueos.append(_('La suma de los lotes (%(s)s) no coincide con la cantidad (%(c)s).',
+                                          s=suma, c=linea.cantidad_a_recibir))
+                    for lote in linea.lote_ids:
+                        existente = self.env['stock.lot'].search([
+                            ('name', '=', lote.nombre), ('product_id', '=', producto.id)], limit=1)
+                        if existente and lote.caducidad and 'expiration_date' in existente._fields \
+                                and existente.expiration_date and existente.expiration_date.date() != lote.caducidad:
+                            bloqueos.append(_('El lote %s ya existe con otra caducidad.') % lote.nombre)
+                elif linea.lote_ids:
+                    notas.append(_('Nota: el producto no lleva lotes; se ignoran los del documento.'))
+                if not linea.cantidad_a_recibir:
+                    bloqueos.append(_('Falta la cantidad.'))
+                if not linea.precio_final and not linea.precio_leido:
+                    notas.append(_('Sin precio: el documento no lo trae.'))
+                nuevo = {
+                    'semaforo': 'amarillo' if bloqueos else 'verde',
+                    'motivo': '\n'.join(bloqueos + notas) or _('Listo para aplicar.'),
+                }
+            linea.with_context(dji_no_recalc=True).write(nuevo)
+
+    def write(self, vals):
+        res = super().write(vals)
+        if not self.env.context.get('dji_no_recalc') and \
+                any(k in vals for k in ('product_id', 'cantidad_a_recibir', 'precio_final', 'lote_ids')):
+            self._recalcular_semaforo()
+        return res
+
 
 class DjiAlbaranLecturaLote(models.Model):
     _name = 'dji.albaran.lectura.lote'
@@ -331,4 +664,4 @@ class DjiAlbaranLecturaLote(models.Model):
     linea_id = fields.Many2one('dji.albaran.lectura.linea', required=True, ondelete='cascade')
     nombre = fields.Char(string='Lote', required=True)
     cantidad = fields.Float(string='Cantidad', digits='Product Unit of Measure')
-    caducidad = fields.Date(string='Caducidad')
+    caducidad = fields.Date(string='Caducidad', help='Déjalo vacío si el lote no tiene caducidad.')

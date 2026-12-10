@@ -1,11 +1,12 @@
 {
     'name': 'DJI · Lectura de albaranes de proveedor con IA',
-    'version': '19.0.1.0.0',
+    'version': '19.0.2.0.0',
     'summary': 'Lee el albarán o factura del proveedor con IA y lo empareja con el pedido de compra',
     'description': (
         'Desde el albarán de entrada de una compra se sube el documento del proveedor (PDF o foto). '
         'La IA lo lee, cada línea se empareja con el pedido de compra y se revisa con semáforo. '
-        'FASE 1: lectura y revisión. No escribe en el albarán de entrada todavía.'
+        'Recepción desde cero (sin pedido) y con pedido. Revisión con semáforo, aplicación al albarán con '
+        'confirmación y deshacer mientras no esté validado, y validación.'
     ),
     'author': 'DJI',
     'category': 'Inventory/Purchase',

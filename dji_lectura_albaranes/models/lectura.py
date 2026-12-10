@@ -485,7 +485,6 @@ class DjiAlbaranLectura(models.Model):
                 move.product_uom_qty = cantidad
             else:
                 move = self.env['stock.move'].create({
-                    'name': producto.display_name,
                     'product_id': producto.id,
                     'product_uom': producto.uom_id.id,
                     'product_uom_qty': cantidad,
@@ -712,7 +711,7 @@ class DjiAlbaranLecturaLinea(models.Model):
                 if producto.tracking == 'lot':
                     suma = sum(linea.lote_ids.mapped('cantidad'))
                     if not linea.lote_ids:
-                        bloqueos.append(_('Faltan los lotes (y su caducidad si el producto la usa).'))
+                        bloqueos.append(_('Faltan los lotes.'))
                     for lote in linea.lote_ids:
                         existente = self.env['stock.lot'].search([
                             ('name', '=', lote.nombre), ('product_id', '=', producto.id)], limit=1)

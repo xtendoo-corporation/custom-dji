@@ -42,7 +42,9 @@ ICONOS = {
 
 def url_accion(env, xmlid):
     """Ruta corta de la acción (p. ej. /odoo/sales) o /odoo/action-<xmlid> si no tiene."""
-    accion = env.ref(xmlid, raise_if_not_found=False)
+    # sudo: el usuario puede no tener lectura sobre ir.actions.act_window (p. ej. comerciales).
+    # Solo se lee la URL de la acción; la visibilidad de cada tarjeta la decide tarjetas_visibles().
+    accion = env.sudo().ref(xmlid, raise_if_not_found=False)
     if not accion or accion._name != 'ir.actions.act_window':
         return False
     return '/odoo/%s' % (accion.path or 'action-%s' % xmlid)

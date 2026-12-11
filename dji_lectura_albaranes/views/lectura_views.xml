@@ -33,7 +33,7 @@
                             <field name="picking_id"/>
                             <field name="partner_id"/>
                             <field name="purchase_id"/>
-                            <field name="attachment_id"/>
+                            <field name="attachment_ids" widget="many2many_binary"/>
                             <field name="tipo_documento"/>
                         </group>
                         <group string="Lectura">

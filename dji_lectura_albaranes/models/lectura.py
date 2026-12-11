@@ -37,7 +37,11 @@ class DjiAlbaranLectura(models.Model):
     purchase_id = fields.Many2one('purchase.order', string='Pedido de compra',
                                   help='Vacío si el albarán se crea desde cero.')
     partner_id = fields.Many2one('res.partner', string='Proveedor')
-    attachment_id = fields.Many2one('ir.attachment', string='Documento', readonly=True)
+    attachment_id = fields.Many2one('ir.attachment', string='Documento (antiguo)', readonly=True,
+                                    help='Lecturas anteriores a los adjuntos múltiples.')
+    attachment_ids = fields.Many2many('ir.attachment', 'dji_lectura_adjunto_rel', 'lectura_id', 'attachment_id',
+                                      string='Documentos', readonly=True,
+                                      help='Fotos o PDF del documento, en orden de página.')
     tipo_documento = fields.Selection([('albaran', 'Albarán'), ('factura', 'Factura')], string='Tipo')
     numero_documento = fields.Char(string='Nº documento del proveedor')
     fecha_documento = fields.Date(string='Fecha del documento')
@@ -53,7 +57,7 @@ class DjiAlbaranLectura(models.Model):
     line_ids = fields.One2many('dji.albaran.lectura.linea', 'lectura_id', string='Líneas')
     aviso_cabecera = fields.Text(string='Avisos del documento')
     aplicacion = fields.Text(string='Registro de la aplicación (para deshacer)', readonly=True, copy=False)
-    total_base = fields.Float(string='Total base (sin IVA)', digits='Product Price',
+    total_base = fields.Float(string='Total base (sin IVA)', digits=(16, 3),
                               compute='_compute_total_base', store=True)
 
     def unlink(self):
@@ -115,9 +119,12 @@ class DjiAlbaranLectura(models.Model):
         modelo = (ICP.get_param('dji_lectura_albaranes.modelo') or 'claude-sonnet-5-5').strip()
         if not api_key:
             raise UserError(_('Falta el parámetro dji_lectura_albaranes.anthropic_api_key.'))
-        datos = base64.b64decode(self.attachment_id.datas)
+        adjuntos = self.attachment_ids.sorted('id') or self.attachment_id
+        if not adjuntos:
+            raise UserError(_('No hay ningún documento adjunto que leer.'))
+        documentos = [(base64.b64decode(adj.datas), adj.mimetype) for adj in adjuntos]
         datos_json, texto = lectura_ia.leer_documento(
-            api_key, modelo, datos, self.attachment_id.mimetype, self._lineas_pedido_texto())
+            api_key, modelo, documentos, self._lineas_pedido_texto())
         self.respuesta_ia = texto
         return datos_json
 
@@ -511,13 +518,16 @@ class DjiAlbaranLectura(models.Model):
             'dji_albaran_proveedor': self.numero_documento or False,
             'dji_fecha_albaran_proveedor': self.fecha_documento or False,
         })
+        compra = self.purchase_id
+        if compra and self.numero_documento:
+            registro['purchase'] = {'id': compra.id, 'partner_ref_prev': compra.partner_ref or False}
+            compra.partner_ref = self.numero_documento
         self.write({'aplicacion': json.dumps(registro), 'estado': 'aplicado'})
 
     def _aprender_proveedor(self):
-        """Sin pedido: guarda código, descripción y precio del proveedor en su tarifa, sin duplicar."""
+        """Guarda código, descripción y precio del proveedor en su tarifa, sin duplicar.
+        Lo llaman solo las lecturas que venían sin pedido de compra."""
         self.ensure_one()
-        if self.purchase_id:
-            return
         partner = self.partner_id.commercial_partner_id
         Sup = self.env['product.supplierinfo']
         for linea in self.line_ids.filtered('product_id'):
@@ -541,20 +551,64 @@ class DjiAlbaranLectura(models.Model):
             else:
                 Sup.create(dict(vals, partner_id=partner.id, product_tmpl_id=producto.product_tmpl_id.id, min_qty=0))
 
+    def _crear_pedido_desde_lectura(self):
+        """Sin pedido: crea y confirma un pedido de compra con las líneas revisadas.
+
+        El albarán que se creó al empezar la lectura está vacío; se sustituye por el albarán
+        del pedido, así la entrada queda asociada al pedido, y el documento se copia a ambos.
+        """
+        self.ensure_one()
+        vacio = self.picking_id
+        if vacio.move_ids:
+            raise UserError(_('El albarán %s ya tiene movimientos: no se puede enlazar a un pedido nuevo.') % vacio.name)
+        comandos = []
+        for linea in self.line_ids:
+            producto = linea.product_id
+            comandos.append((0, 0, {
+                'product_id': producto.id,
+                'product_qty': linea.cantidad_a_recibir,
+                'product_uom_id': producto.uom_po_id.id,
+                'price_unit': linea.precio_final or 0.0,
+            }))
+        compra = self.env['purchase.order'].create({
+            'partner_id': self.partner_id.commercial_partner_id.id,
+            'company_id': vacio.company_id.id,
+            'partner_ref': self.numero_documento or False,
+            'order_line': comandos,
+        })
+        compra.button_confirm()
+        nuevo = compra.picking_ids[:1]
+        if not nuevo:
+            raise UserError(_('El pedido %s no ha generado albarán de recepción.') % compra.name)
+        for adjunto in self.attachment_ids:
+            adjunto.copy({'res_model': 'purchase.order', 'res_id': compra.id})
+            adjunto.write({'res_model': 'stock.picking', 'res_id': nuevo.id})
+        self.write({'picking_id': nuevo.id, 'purchase_id': compra.id})
+        vacio.unlink()
+        return compra
+
     def action_aplicar(self):
         """Aplica las líneas al albarán sin validarlo (se puede deshacer)."""
         self.ensure_one()
         self._validar_aplicacion(validar=False)
+        sin_pedido = not self.purchase_id
+        if sin_pedido:
+            self._crear_pedido_desde_lectura()
         self._aplicar_movimientos()
-        self._aprender_proveedor()
+        if sin_pedido:
+            self._aprender_proveedor()
         return True
 
     def action_aplicar_y_validar(self):
         """Aplica y valida el albarán. Si la cantidad es menor, Odoo ofrece el backorder."""
         self.ensure_one()
         self._validar_aplicacion(validar=True)
+        sin_pedido = not self.purchase_id
+        if sin_pedido:
+            self._crear_pedido_desde_lectura()
         self._aplicar_movimientos()
-        self._aprender_proveedor()
+        if sin_pedido:
+            self._aprender_proveedor()
         picking = self.picking_id
         resultado = picking.button_validate()
         if isinstance(resultado, dict) and resultado.get('type') == 'ir.actions.act_window':
@@ -598,6 +652,11 @@ class DjiAlbaranLectura(models.Model):
             for move in picking.move_ids.filtered(lambda m: m.state not in ('done', 'cancel')):
                 move._action_assign()
             picking.write(reg.get('picking', {}))
+            compra_reg = reg.get('purchase')
+            if compra_reg:
+                compra = self.env['purchase.order'].browse(compra_reg['id']).exists()
+                if compra:
+                    compra.partner_ref = compra_reg.get('partner_ref_prev') or False
             rec.write({'aplicacion': False, 'estado': 'revisado'})
         return True
 
@@ -617,8 +676,8 @@ class DjiAlbaranLecturaLinea(models.Model):
     cantidad_doc = fields.Float(string='Cantidad (documento)')
     uom_doc = fields.Char(string='Unidad (documento)')
     precio_leido = fields.Boolean(string='El documento trae precio', copy=False)
-    precio_doc = fields.Float(string='Precio (documento)', digits='Product Price')
-    precio_final = fields.Float(string='Precio de compra', digits='Product Price',
+    precio_doc = fields.Float(string='Precio (documento)', digits=(16, 3))
+    precio_final = fields.Float(string='Precio de compra', digits=(16, 3),
                                 help='Precio con el que se guarda en la tarifa del proveedor.')
     descuento_doc = fields.Float(string='Dto. % (documento)')
     product_id = fields.Many2one('product.product', string='Producto')
@@ -628,8 +687,8 @@ class DjiAlbaranLecturaLinea(models.Model):
     uom_id = fields.Many2one('uom.uom', string='UdM del pedido')
     cantidad_pedida = fields.Float(string='Cantidad pedida', digits='Product Unit of Measure')
     cantidad_a_recibir = fields.Float(string='Cantidad a recibir', digits='Product Unit of Measure')
-    precio_pedido_neto = fields.Float(string='Precio neto pedido', digits='Product Price')
-    precio_doc_neto = fields.Float(string='Precio neto documento', digits='Product Price')
+    precio_pedido_neto = fields.Float(string='Precio neto pedido', digits=(16, 3))
+    precio_doc_neto = fields.Float(string='Precio neto documento', digits=(16, 3))
     semaforo = fields.Selection([
         ('verde', 'Verde'), ('amarillo', 'Amarillo'), ('rojo', 'Rojo'),
     ], string='Semáforo', required=True, default='rojo')
@@ -641,7 +700,7 @@ class DjiAlbaranLecturaLinea(models.Model):
                               inverse='_inverse_lote_principal')
     lote_caducidad = fields.Date(string='Caducidad', compute='_compute_lote_principal',
                                  inverse='_inverse_lote_principal')
-    importe = fields.Float(string='Importe (base)', digits='Product Price', store=True,
+    importe = fields.Float(string='Importe (base)', digits=(16, 3), store=True,
                            compute='_compute_importe', aggregator='sum')
 
     @api.depends('cantidad_a_recibir', 'precio_final')

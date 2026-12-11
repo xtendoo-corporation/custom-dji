@@ -5,12 +5,11 @@
         <field name="model">dji.lectura.subir</field>
         <field name="arch" type="xml">
             <form string="Leer albarán del proveedor">
-                <p>Sube el albarán o la factura del proveedor (PDF, JPG o PNG). La IA lo leerá y buscaremos los productos. Nada se aplica hasta que lo revises.</p>
+                <p>Sube el albarán o la factura del proveedor (PDF, JPG o PNG). Si tiene varias páginas, súbelas todas en orden. La IA lo leerá y buscaremos los productos. Nada se aplica hasta que lo revises.</p>
                 <group>
                     <field name="picking_id" invisible="1"/>
                     <field name="partner_id" required="not picking_id" readonly="picking_id"/>
-                    <field name="archivo" filename="nombre_archivo"/>
-                    <field name="nombre_archivo" invisible="1"/>
+                    <field name="archivo_ids" widget="many2many_binary"/>
                 </group>
                 <footer>
                     <button name="action_leer" type="object" string="Leer documento" class="btn-primary"/>

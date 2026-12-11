@@ -44,6 +44,8 @@ responde SOLO con un objeto JSON válido, sin texto antes ni después, con esta 
 }
 
 Reglas:
+- Si recibes varias imágenes o páginas, son UN solo documento en orden de página: lee todas
+  y une las líneas, sin duplicar las que aparezcan en dos páginas.
 - La columna "%Iva" NO es precio. Si la columna Precio está vacía, precio = null.
 - Precio = precio unitario BRUTO que aparece en la columna de precio (antes de descuento).
 - Descuento = columna de descuento, dto, %Dto o similar, en porcentaje. Si la línea no tiene descuento, null (no pongas 0 si la columna está vacía).
@@ -84,20 +86,22 @@ def preparar_documento(datos, mimetype):
     return 'image', base64.b64encode(salida.getvalue()).decode(), 'image/jpeg'
 
 
-def leer_documento(api_key, modelo, datos, mimetype, lineas_pedido_texto):
+def leer_documento(api_key, modelo, documentos, lineas_pedido_texto):
     """Llama a la IA. Devuelve (dict_respuesta, texto_bruto).
 
+    documentos: lista de (datos, mimetype), en orden de página.
     Lanza ValueError si la respuesta no es un JSON válido con la forma esperada.
     """
-    tipo, b64, media = preparar_documento(datos, mimetype)
-    bloque = {'type': tipo, 'source': {'type': 'base64', 'media_type': media, 'data': b64}}
+    bloques = []
+    for datos, mimetype in documentos:
+        tipo, b64, media = preparar_documento(datos, mimetype)
+        bloques.append({'type': tipo, 'source': {'type': 'base64', 'media_type': media, 'data': b64}})
     payload = {
         'model': modelo,
         'max_tokens': 4096,
         'messages': [{
             'role': 'user',
-            'content': [
-                bloque,
+            'content': bloques + [
                 {'type': 'text', 'text': PROMPT.replace('{lineas_pedido}', lineas_pedido_texto)},
             ],
         }],

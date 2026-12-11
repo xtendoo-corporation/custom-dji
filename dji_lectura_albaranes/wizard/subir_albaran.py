@@ -9,8 +9,8 @@ class DjiLecturaSubir(models.TransientModel):
     picking_id = fields.Many2one('stock.picking', readonly=True)
     partner_id = fields.Many2one('res.partner', string='Proveedor', domain="[('supplier_rank', '>', 0)]",
                                  help='Obligatorio si el albarán se crea desde cero.')
-    archivo = fields.Binary(string='Documento (PDF o foto)', required=True, attachment=False)
-    nombre_archivo = fields.Char(string='Nombre del archivo', required=True)
+    archivo_ids = fields.Many2many('ir.attachment', 'dji_lectura_subir_adjunto_rel', 'wizard_id', 'attachment_id',
+                                   string='Documento (PDF o fotos, en orden de página)', required=True)
 
     @api.onchange('picking_id')
     def _onchange_picking(self):
@@ -39,26 +39,23 @@ class DjiLecturaSubir(models.TransientModel):
 
     def action_leer(self):
         self.ensure_one()
+        adjuntos = self.archivo_ids.sorted('id')
+        if not adjuntos:
+            raise UserError(_('Sube al menos un documento.'))
+        for adjunto in adjuntos:
+            if adjunto.mimetype not in ('application/pdf', 'image/jpeg', 'image/png'):
+                raise UserError(_('Formato no admitido: %s. Usa PDF, JPG o PNG.') % adjunto.mimetype)
         picking = self.picking_id or self._crear_recepcion()
         if picking.picking_type_code != 'incoming':
             raise UserError(_('Solo se puede leer un documento desde un albarán de recepción.'))
         compra = picking.move_ids.mapped('purchase_line_id.order_id')[:1]
         proveedor = compra.partner_id if compra else (self.partner_id or picking.partner_id)
-        adjunto = self.env['ir.attachment'].create({
-            'name': self.nombre_archivo,
-            'datas': self.archivo,
-            'res_model': 'stock.picking',
-            'res_id': picking.id,
-        })
-        if adjunto.mimetype not in ('application/pdf', 'image/jpeg', 'image/png'):
-            mimetype = adjunto.mimetype
-            adjunto.unlink()
-            raise UserError(_('Formato no admitido: %s. Usa PDF, JPG o PNG.') % mimetype)
+        adjuntos.write({'res_model': 'stock.picking', 'res_id': picking.id})
         lectura = self.env['dji.albaran.lectura'].create({
             'picking_id': picking.id,
             'purchase_id': compra.id or False,
             'partner_id': proveedor.id,
-            'attachment_id': adjunto.id,
+            'attachment_ids': [(6, 0, adjuntos.ids)],
         })
         lectura.action_procesar()
         return {

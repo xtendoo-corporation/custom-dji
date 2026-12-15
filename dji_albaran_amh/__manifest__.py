@@ -1,6 +1,6 @@
 {
     'name': 'DJI · Albarán AMH',
-    'version': '19.0.1.0.0',
+    'version': '19.0.1.2.0',
     'summary': 'Albarán para AMH con sus códigos de artículo y, si se elige, los precios de su tarifa',
     'description': 'Guarda la tarifa de AMH (Agrupación Mayoristas Hostelería) y la equivalencia de cada '
                    'artículo de DJI con el suyo. Desde el albarán, el botón "Albarán AMH" enseña las '
@@ -9,7 +9,7 @@
     'author': 'DJI',
     'category': 'Inventory/Inventory',
     'license': 'LGPL-3',
-    'depends': ['dji_albaran'],
+    'depends': ['dji_albaran', 'dji_documentos'],
     'external_dependencies': {'python': ['openpyxl']},
     'data': [
         'security/ir.model.access.csv',
@@ -17,6 +17,7 @@
         'views/product_views.xml',
         'views/res_partner_views.xml',
         'views/stock_picking_views.xml',
+        'views/account_move_views.xml',
         'wizard/albaran_amh_wizard_views.xml',
         'wizard/importar_views.xml',
         'views/menus.xml',

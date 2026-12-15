@@ -70,6 +70,9 @@ class DjiAlbaranAmhWizard(models.TransientModel):
         self.ensure_one()
         self.picking_id.dji_amh_precios = {
             str(l.product_id.id): bool(l.aplicar and l.codigo_amh) for l in self.linea_ids}
+        elegidos = self.linea_ids.filtered(lambda l: l.aplicar and l.codigo_amh).mapped('product_id')
+        if elegidos:
+            self.picking_id._dji_amh_aplicar_venta(elegidos)
         return self.env.ref('dji_albaran_amh.action_report_albaran_amh').report_action(self.picking_id)
 
 

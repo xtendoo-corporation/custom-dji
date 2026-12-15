@@ -1,4 +1,6 @@
-from odoo import api, fields, models
+from markupsafe import Markup, escape
+
+from odoo import _, api, fields, models
 
 
 class StockPicking(models.Model):
@@ -36,6 +38,41 @@ class StockPicking(models.Model):
         if sale_line.product_uom_id and sale_line.product_uom_id != producto.uom_id:
             precio = producto.uom_id._compute_price(precio, sale_line.product_uom_id)
         return precio
+
+    def _dji_amh_aplicar_venta(self, productos):
+        """Pone en la línea de venta el precio AMH de los productos elegidos,
+        para que el albarán del cliente y la venta no tengan diferencias.
+        Las líneas ya facturadas no se tocan y se devuelven para avisar."""
+        self.ensure_one()
+        pedido = self._dji_albaran_pedido()
+        cambiadas, facturadas = [], []
+        for producto in productos:
+            tmpl = producto.product_tmpl_id
+            if not tmpl.dji_amh_articulo_id:
+                continue
+            lineas = pedido.order_line.filtered(
+                lambda l: l.product_id == producto and not self._dji_es_promo(l))
+            for linea in lineas:
+                if linea.qty_invoiced:
+                    facturadas.append(producto.display_name)
+                    continue
+                precio = tmpl.dji_amh_precio
+                # El precio AMH va por unidad del producto; la línea puede ir en otra unidad
+                if linea.product_uom_id and linea.product_uom_id != producto.uom_id:
+                    precio = producto.uom_id._compute_price(precio, linea.product_uom_id)
+                # El precio AMH ya es neto: se quita el descuento para que la venta coincida
+                linea.write({'price_unit': precio, 'discount': 0.0})
+                cambiadas.append('%s: %s' % (producto.display_name, ('%.3f' % precio).replace('.', ',')))
+        if cambiadas or facturadas:
+            cuerpo = Markup('<p><b>%s</b></p>') % _('Precios AMH aplicados a la venta %s', pedido.name)
+            if cambiadas:
+                cuerpo += Markup('<ul>%s</ul>') % Markup('').join(
+                    Markup('<li>%s</li>') % escape(c) for c in cambiadas)
+            if facturadas:
+                cuerpo += Markup('<p>%s %s</p>') % (
+                    _('No cambiados (ya facturados):'), ', '.join(facturadas))
+            self.message_post(body=cuerpo)
+        return cambiadas, facturadas
 
     def dji_amh_abrir_asistente(self):
         self.ensure_one()

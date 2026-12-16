@@ -19,23 +19,9 @@ class DjiLecturaSubir(models.TransientModel):
 
     def _crear_recepcion(self):
         """Crea un albarán de recepción nuevo para el proveedor elegido."""
-        company = self.env.company
         if not self.partner_id:
             raise UserError(_('Elige el proveedor.'))
-        tipo = self.env['stock.picking.type'].search([
-            ('code', '=', 'incoming'), ('company_id', '=', company.id),
-        ], limit=1)
-        if not tipo:
-            raise UserError(_('No hay tipo de operación de recepción para la empresa %s.') % company.name)
-        origen = self.partner_id.property_stock_supplier or self.env.ref('stock.stock_location_suppliers')
-        return self.env['stock.picking'].create({
-            'partner_id': self.partner_id.id,
-            'picking_type_id': tipo.id,
-            'location_id': origen.id,
-            'location_dest_id': tipo.default_location_dest_id.id,
-            'company_id': company.id,
-            'origin': _('Lectura de documento'),
-        })
+        return self.env['dji.albaran.lectura']._crear_recepcion_vacia(self.partner_id)
 
     def action_leer(self):
         self.ensure_one()

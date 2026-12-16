@@ -14,6 +14,8 @@ _logger = logging.getLogger(__name__)
 TOLERANCIA_PRECIO = 0.01  # € de diferencia en el precio neto
 UMBRAL_SIMILITUD = 0.6  # similitud mínima de nombre para sugerir un producto
 UNIDADES = ('UD', 'UDS', 'UNIDAD', 'UNIDADES', 'UNIT', 'UNITS')
+# Marca fija (sin traducir) de los albaranes vacíos creados al leer un documento sin pedido.
+ORIGEN_RECEPCION_VACIA = 'DJI lectura de documento sin pedido'
 
 
 def precio_neto(precio, descuento):
@@ -64,7 +66,33 @@ class DjiAlbaranLectura(models.Model):
         if any(lectura.estado == 'aplicado' for lectura in self):
             raise UserError(_(
                 'No se puede eliminar una lectura ya aplicada al albarán. Deshaz antes la aplicación.'))
-        return super().unlink()
+        # Si la lectura creó un albarán vacío sin pedido, al borrarla también se borra ese albarán.
+        vacios = self.picking_id.filtered(
+            lambda p: p.origin == ORIGEN_RECEPCION_VACIA and p.state == 'draft' and not p.move_ids)
+        res = super().unlink()
+        for picking in vacios.exists():
+            if not picking.move_ids and not picking.dji_lectura_ids:
+                picking.unlink()
+        return res
+
+    @api.model
+    def _crear_recepcion_vacia(self, partner):
+        """Albarán de recepción vacío para leer un documento que no tiene pedido de compra."""
+        company = self.env.company
+        tipo = self.env['stock.picking.type'].search([
+            ('code', '=', 'incoming'), ('company_id', '=', company.id),
+        ], limit=1)
+        if not tipo:
+            raise UserError(_('No hay tipo de operación de recepción para la empresa %s.') % company.name)
+        origen = partner.property_stock_supplier or self.env.ref('stock.stock_location_suppliers')
+        return self.env['stock.picking'].create({
+            'partner_id': partner.id,
+            'picking_type_id': tipo.id,
+            'location_id': origen.id,
+            'location_dest_id': tipo.default_location_dest_id.id,
+            'company_id': company.id,
+            'origin': ORIGEN_RECEPCION_VACIA,
+        })
 
     @api.depends('line_ids.importe')
     def _compute_total_base(self):
@@ -418,6 +446,9 @@ class DjiAlbaranLectura(models.Model):
             if linea.product_id.tracking == 'lot':
                 if not linea.lote_ids:
                     errores.append(_('%s: faltan los lotes.') % linea.product_id.display_name)
+            if self.purchase_id and not linea.purchase_line_id and not linea.aprobado_extra:
+                errores.append(_('%s: no está en el pedido de compra. Márcala como aprobada si entra igualmente.')
+                               % (linea.product_id.display_name or linea.descripcion_proveedor))
         if errores:
             raise UserError('\n'.join(errores))
         if validar and self.env['ir.config_parameter'].sudo().get_param(
@@ -469,13 +500,14 @@ class DjiAlbaranLectura(models.Model):
         registro['move_lines'].append(ml.id)
         return ml
 
-    def _aplicar_movimientos(self):
+    def _aplicar_movimientos(self, compra_creada=None):
         self.ensure_one()
         picking = self.picking_id
         company = picking.company_id
         registro = {
             'moves_qty': {}, 'moves_created': [], 'moves_limpiados': [],
             'move_lines': [], 'lots_created': [],
+            'purchase_created': compra_creada.id if compra_creada else False,
             'picking': {
                 'dji_albaran_proveedor': picking.dji_albaran_proveedor or False,
                 'dji_fecha_albaran_proveedor': str(picking.dji_fecha_albaran_proveedor) if picking.dji_fecha_albaran_proveedor else False,
@@ -483,18 +515,31 @@ class DjiAlbaranLectura(models.Model):
         }
         if picking.state == 'draft':
             picking.action_confirm()
+        # Las líneas se agrupan por movimiento: las que van a la misma línea de pedido suman
+        # su cantidad; las que no están en el pedido crean un movimiento nuevo por producto.
+        grupos = {}
         for linea in self.line_ids:
-            producto = linea.product_id
-            cantidad = linea.cantidad_a_recibir
-            move = picking.move_ids.filtered(lambda m: m.product_id == producto and m.state != 'cancel')[:1]
+            move = self.env['stock.move']
+            if linea.purchase_line_id:
+                move = picking.move_ids.filtered(
+                    lambda m: m.state != 'cancel' and m.purchase_line_id == linea.purchase_line_id)[:1]
+            clave = move.id if move else ('nuevo', linea.product_id.id)
+            grupo = grupos.setdefault(clave, {'move': move, 'lineas': self.env['dji.albaran.lectura.linea']})
+            grupo['lineas'] |= linea
+        for grupo in grupos.values():
+            move, lineas = grupo['move'], grupo['lineas']
+            producto = lineas[0].product_id
+            cantidad_total = sum(lineas.mapped('cantidad_a_recibir'))
             if move:
-                registro['moves_qty'][str(move.id)] = move.product_uom_qty
-                move.product_uom_qty = cantidad
+                # La cantidad original se guarda una sola vez, para poder deshacer
+                if str(move.id) not in registro['moves_qty']:
+                    registro['moves_qty'][str(move.id)] = move.product_uom_qty
+                move.product_uom_qty = cantidad_total
             else:
                 move = self.env['stock.move'].create({
                     'product_id': producto.id,
                     'product_uom': producto.uom_id.id,
-                    'product_uom_qty': cantidad,
+                    'product_uom_qty': cantidad_total,
                     'picking_id': picking.id,
                     'picking_type_id': picking.picking_type_id.id,
                     'location_id': picking.location_id.id,
@@ -508,12 +553,13 @@ class DjiAlbaranLectura(models.Model):
                 # Odoo crea líneas automáticas al asignar: se sustituyen por las del documento
                 registro['moves_limpiados'].append(move.id)
                 move.move_line_ids.unlink()
-            if producto.tracking == 'lot':
-                for lote, qty in linea._cantidades_lotes():
-                    lot = self._lote_para(producto, lote, company, registro)
-                    self._crear_move_line(move, qty, lot, registro)
-            else:
-                self._crear_move_line(move, cantidad, False, registro)
+            for linea in lineas:
+                if producto.tracking == 'lot':
+                    for lote, qty in linea._cantidades_lotes():
+                        lot = self._lote_para(producto, lote, company, registro)
+                        self._crear_move_line(move, qty, lot, registro)
+                else:
+                    self._crear_move_line(move, linea.cantidad_a_recibir, False, registro)
         picking.write({
             'dji_albaran_proveedor': self.numero_documento or False,
             'dji_fecha_albaran_proveedor': self.fecha_documento or False,
@@ -561,14 +607,22 @@ class DjiAlbaranLectura(models.Model):
         vacio = self.picking_id
         if vacio.move_ids:
             raise UserError(_('El albarán %s ya tiene movimientos: no se puede enlazar a un pedido nuevo.') % vacio.name)
-        comandos = []
+        # Una línea de pedido por producto: si el documento repite un producto, se suman
+        # las cantidades y el precio es la media ponderada por cantidad.
+        por_producto = {}
         for linea in self.line_ids:
-            producto = linea.product_id
+            por_producto.setdefault(linea.product_id.id, self.env['dji.albaran.lectura.linea'])
+            por_producto[linea.product_id.id] |= linea
+        comandos = []
+        for lineas in por_producto.values():
+            producto = lineas[0].product_id
+            cantidad = sum(lineas.mapped('cantidad_a_recibir'))
+            importe = sum(l.cantidad_a_recibir * l.precio_final for l in lineas)
             comandos.append((0, 0, {
                 'product_id': producto.id,
-                'product_qty': linea.cantidad_a_recibir,
-                'product_uom_id': producto.uom_po_id.id,
-                'price_unit': linea.precio_final or 0.0,
+                'product_qty': cantidad,
+                'product_uom_id': producto.uom_id.id,
+                'price_unit': importe / cantidad if cantidad else (lineas[0].precio_final or 0.0),
             }))
         compra = self.env['purchase.order'].create({
             'partner_id': self.partner_id.commercial_partner_id.id,
@@ -580,6 +634,10 @@ class DjiAlbaranLectura(models.Model):
         nuevo = compra.picking_ids[:1]
         if not nuevo:
             raise UserError(_('El pedido %s no ha generado albarán de recepción.') % compra.name)
+        # Cada línea leída queda enlazada a la línea de pedido de su producto
+        pl_por_producto = {pl.product_id.id: pl for pl in compra.order_line}
+        for producto_id, lineas in por_producto.items():
+            lineas.write({'purchase_line_id': pl_por_producto[producto_id].id})
         for adjunto in self.attachment_ids:
             adjunto.copy({'res_model': 'purchase.order', 'res_id': compra.id})
             adjunto.write({'res_model': 'stock.picking', 'res_id': nuevo.id})
@@ -592,9 +650,8 @@ class DjiAlbaranLectura(models.Model):
         self.ensure_one()
         self._validar_aplicacion(validar=False)
         sin_pedido = not self.purchase_id
-        if sin_pedido:
-            self._crear_pedido_desde_lectura()
-        self._aplicar_movimientos()
+        compra = self._crear_pedido_desde_lectura() if sin_pedido else False
+        self._aplicar_movimientos(compra_creada=compra)
         if sin_pedido:
             self._aprender_proveedor()
         return True
@@ -604,9 +661,8 @@ class DjiAlbaranLectura(models.Model):
         self.ensure_one()
         self._validar_aplicacion(validar=True)
         sin_pedido = not self.purchase_id
-        if sin_pedido:
-            self._crear_pedido_desde_lectura()
-        self._aplicar_movimientos()
+        compra = self._crear_pedido_desde_lectura() if sin_pedido else False
+        self._aplicar_movimientos(compra_creada=compra)
         if sin_pedido:
             self._aprender_proveedor()
         picking = self.picking_id
@@ -657,8 +713,22 @@ class DjiAlbaranLectura(models.Model):
                 compra = self.env['purchase.order'].browse(compra_reg['id']).exists()
                 if compra:
                     compra.partner_ref = compra_reg.get('partner_ref_prev') or False
+            if reg.get('purchase_created'):
+                rec._deshacer_pedido_creado(reg['purchase_created'])
             rec.write({'aplicacion': False, 'estado': 'revisado'})
         return True
+
+    def _deshacer_pedido_creado(self, compra_id):
+        """Cancela el pedido creado al aplicar una lectura sin pedido y devuelve el documento
+        a un albarán vacío, como estaba antes de aplicar."""
+        self.ensure_one()
+        compra = self.env['purchase.order'].browse(compra_id).exists()
+        if compra and compra.state != 'cancel':
+            compra.button_cancel()
+        nuevo = self._crear_recepcion_vacia(self.partner_id.commercial_partner_id)
+        self.attachment_ids.write({'res_model': 'stock.picking', 'res_id': nuevo.id})
+        self.line_ids.write({'purchase_line_id': False})
+        self.write({'picking_id': nuevo.id, 'purchase_id': False})
 
 
 class DjiAlbaranLecturaLinea(models.Model):

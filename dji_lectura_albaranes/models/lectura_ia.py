@@ -98,7 +98,7 @@ def leer_documento(api_key, modelo, documentos, lineas_pedido_texto):
         bloques.append({'type': tipo, 'source': {'type': 'base64', 'media_type': media, 'data': b64}})
     payload = {
         'model': modelo,
-        'max_tokens': 4096,
+        'max_tokens': 8192,
         'messages': [{
             'role': 'user',
             'content': bloques + [
@@ -114,7 +114,11 @@ def leer_documento(api_key, modelo, documentos, lineas_pedido_texto):
     resp = requests.post(ANTHROPIC_URL, headers=cabeceras, json=payload, timeout=TIMEOUT)
     if resp.status_code != 200:
         raise ValueError(f'La API de Anthropic respondió {resp.status_code}: {resp.text[:500]}')
-    texto = ''.join(b.get('text', '') for b in resp.json().get('content', []) if b.get('type') == 'text')
+    cuerpo = resp.json()
+    if cuerpo.get('stop_reason') == 'max_tokens':
+        raise ValueError('El documento tiene demasiadas líneas para leerlo de una vez. '
+                         'Divídelo en dos documentos (por páginas) y léelos por separado.')
+    texto = ''.join(b.get('text', '') for b in cuerpo.get('content', []) if b.get('type') == 'text')
     return parsear_json(texto), texto
 
 

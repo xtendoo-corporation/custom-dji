@@ -96,7 +96,7 @@
                                         </group>
                                     </group>
                                     <field name="motivo"/>
-                                    <field name="aprobado_extra" invisible="1"/>
+                                    <field name="aprobado_extra" invisible="purchase_line_id or not parent.purchase_id"/>
                                     <field name="lote_ids">
                                         <list editable="bottom">
                                             <field name="nombre"/>

@@ -44,6 +44,9 @@ class DjiEstudioAmhWizard(models.TransientModel):
         ventas = defaultdict(lambda: defaultdict(lambda: {'uds': 0.0, 'uds_precio': 0.0, 'importe': 0.0}))
         for linea in lineas:
             producto = linea.product_id
+            if producto.type == 'service':
+                # Servicios y conceptos (p. ej. "AMPLIACION") no son artículos de tarifa
+                continue
             anio = str(linea.order_id.date_order.year)
             uds = linea.product_uom_id._compute_quantity(linea.product_uom_qty, producto.uom_id)
             datos = ventas[producto.id][anio]

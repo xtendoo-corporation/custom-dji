@@ -15,6 +15,8 @@ class PurchaseOrder(models.Model):
                 currency = partner.property_purchase_currency_id or self.env.company.currency_id
                 price = self.currency_id._convert(
                     line.price_unit, currency, line.company_id, line.date_order or fields.Date.today(), round=False)
-                supplier_info = line.product_id.seller_ids.filtered(lambda x: x.partner_id == already_seller)
+                proveedores = line.product_id.seller_ids.filtered(lambda x: x.partner_id in already_seller)
+                # Puede haber varias tarifas del mismo proveedor: se actualiza la de cantidad mínima 0
+                supplier_info = (proveedores.filtered(lambda x: not x.min_qty) or proveedores)[:1]
                 if supplier_info and supplier_info.price != price:
                     supplier_info.price = price

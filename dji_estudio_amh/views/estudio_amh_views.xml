@@ -1,0 +1,70 @@
+<?xml version="1.0" encoding="utf-8"?>
+<odoo>
+    <record id="view_dji_estudio_amh_wizard_form" model="ir.ui.view">
+        <field name="name">dji.estudio.amh.wizard.form</field>
+        <field name="model">dji.estudio.amh.wizard</field>
+        <field name="arch" type="xml">
+            <form string="Estudio tarifa AMH">
+                <group>
+                    <group>
+                        <field name="partner_id"/>
+                        <field name="tarifa_id"/>
+                    </group>
+                    <group>
+                        <button name="action_calcular" type="object" string="Calcular estudio" class="btn-primary"/>
+                        <button name="action_exportar_excel" type="object" string="Exportar a Excel"/>
+                    </group>
+                </group>
+                <field name="resumen" invisible="not resumen"/>
+                <notebook>
+                    <page string="Equivalencias" name="equivalencias">
+                        <field name="equivalencia_ids" readonly="1">
+                            <list>
+                                <field name="codigo_nuestro"/>
+                                <field name="descripcion"/>
+                                <field name="codigo_amh"/>
+                                <field name="descripcion_amh"/>
+                                <field name="precio_tarifa"/>
+                                <field name="precio_amh"/>
+                                <field name="diferencia"/>
+                                <field name="fuera_tolerancia"/>
+                            </list>
+                        </field>
+                    </page>
+                    <page string="Sin equivalencia en AMH" name="sin_amh">
+                        <field name="sin_amh_ids" readonly="1">
+                            <list>
+                                <field name="codigo_nuestro"/>
+                                <field name="descripcion"/>
+                                <field name="precio_tarifa"/>
+                            </list>
+                        </field>
+                    </page>
+                    <page string="Compras" name="compras">
+                        <field name="compra_ids" readonly="1">
+                            <list>
+                                <field name="codigo_nuestro"/>
+                                <field name="descripcion"/>
+                                <field name="codigo_amh"/>
+                                <field name="anio"/>
+                                <field name="unidades"/>
+                                <field name="precio_nuestro"/>
+                                <field name="precio_amh"/>
+                                <field name="diferencia"/>
+                                <field name="importe_diferencia"/>
+                                <field name="fuera_tolerancia"/>
+                            </list>
+                        </field>
+                    </page>
+                </notebook>
+            </form>
+        </field>
+    </record>
+
+    <record id="action_dji_estudio_amh" model="ir.actions.act_window">
+        <field name="name">Estudio tarifa AMH</field>
+        <field name="res_model">dji.estudio.amh.wizard</field>
+        <field name="view_mode">form</field>
+        <field name="target">new</field>
+    </record>
+</odoo>

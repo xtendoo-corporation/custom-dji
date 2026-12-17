@@ -1,0 +1,5 @@
+<?xml version="1.0" encoding="utf-8"?>
+<odoo>
+    <menuitem id="menu_dji_estudio_amh" name="Estudio tarifa AMH por cliente"
+              parent="dji_albaran_amh.menu_dji_amh" action="action_dji_estudio_amh" sequence="50"/>
+</odoo>
